@@ -1,0 +1,31 @@
+{
+  "name": "idealista-crawler",
+  "version": "1.0.0",
+  "description": "AI-powered crawler for idealista property data",
+  "main": "dist/index.js",
+  "scripts": {
+    "build": "tsc",
+    "start": "node dist/index.js",
+    "dev": "ts-node src/index.ts",
+    "test": "vitest run",
+    "test:watch": "vitest",
+    "crawl": "ts-node src/index.ts --once"
+  },
+  "dependencies": {
+    "@midscene/web": "^0.5.0",
+    "@techstark/opencv-js": "^4.0.0",
+    "csv-writer": "^1.0.0",
+    "dotenv": "^16.0.0",
+    "node-cron": "^3.0.0",
+    "sharp": "^0.32.0",
+    "uuid": "^9.0.0"
+  },
+  "devDependencies": {
+    "@types/node": "^20.0.0",
+    "@types/node-cron": "^3.0.0",
+    "@types/uuid": "^9.0.0",
+    "ts-node": "^10.9.0",
+    "typescript": "^5.0.0",
+    "vitest": "^1.0.0"
+  }
+}
