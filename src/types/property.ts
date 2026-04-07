@@ -1,3 +1,5 @@
+import { v4 as uuidv4 } from 'uuid';
+
 export interface Property {
   id: string;
   title: string;
@@ -13,7 +15,7 @@ export interface Property {
 
 export function createProperty(partial: Partial<Property>): Property {
   return {
-    id: partial.id || '',
+    id: partial.id || uuidv4(),
     title: partial.title || '',
     price: partial.price || 0,
     area: partial.area || 0,
