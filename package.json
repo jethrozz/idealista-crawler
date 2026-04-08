@@ -9,6 +9,7 @@
     "dev": "ts-node src/index.ts",
     "test": "vitest run",
     "test:watch": "vitest",
+    "test:watermark": "ts-node tests/manual-watermark-test.ts",
     "crawl": "ts-node src/index.ts --once"
   },
   "dependencies": {
