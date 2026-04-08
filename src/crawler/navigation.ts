@@ -1,203 +1,129 @@
-// src/crawler/navigation.ts
-import { AppiumAgent } from '@midscene/web';
+import { AndroidAgent } from '@midscene/android';
 import { SearchConfig } from '../types/config';
 import { logger } from '../utils/logger';
 import { sleep } from '../utils/retry';
 
 /**
- * Navigate to search page with city and filters applied
+ * Navigate to search and input city
  */
 export async function navigateToSearch(
-  agent: AppiumAgent,
+  agent: AndroidAgent,
   config: SearchConfig
 ): Promise<void> {
-  logger.info('Navigating to search', { city: config.city, type: config.propertyType });
+  logger.info('Navigating to search', { city: config.city });
 
-  // Open search by tapping search bar or search icon
-  await agent.aiAction('点击搜索栏或搜索图标打开搜索页面');
-
-  // Wait for search page to load
-  await sleep(1000);
-
-  // Enter city name in search field
-  await agent.aiAction(`在搜索框中输入城市名称: ${config.city}`);
-
-  // Wait for search suggestions
-  await sleep(500);
-
-  // Select the city from suggestions
-  await agent.aiAction(`从搜索建议中选择 ${config.city}`);
-
-  // Wait for results to load
-  await sleep(1000);
-
-  // Select property type (rent or sale)
-  const typeText = config.propertyType === 'rent' ? '租房' : '买房';
-  await agent.aiAction(`选择房产类型: ${typeText}`);
-
-  // Wait for filter update
-  await sleep(500);
+  // Use aiAct to perform search navigation
+  await agent.aiAct(`点击搜索图标或搜索按钮，然后在搜索框中输入城市名称 "${config.city}"，选择搜索结果中的 ${config.city} 选项`);
 
   // Apply filters if specified
-  if (config.filters.priceMin !== undefined || config.filters.priceMax !== undefined) {
-    await agent.aiAction('打开价格筛选器');
-    await sleep(300);
+  if (config.filters.priceMin || config.filters.priceMax) {
+    const filterActions: string[] = [];
 
-    if (config.filters.priceMin !== undefined) {
-      await agent.aiAction(`设置最低价格为 ${config.filters.priceMin}`);
+    if (config.filters.priceMin) {
+      filterActions.push(`设置最低价格为 ${config.filters.priceMin}`);
     }
-    if (config.filters.priceMax !== undefined) {
-      await agent.aiAction(`设置最高价格为 ${config.filters.priceMax}`);
+    if (config.filters.priceMax) {
+      filterActions.push(`设置最高价格为 ${config.filters.priceMax}`);
     }
-    await agent.aiAction('确认价格筛选');
-    await sleep(500);
+    if (config.filters.areaMin) {
+      filterActions.push(`设置最小面积为 ${config.filters.areaMin}`);
+    }
+    if (config.filters.roomsMin) {
+      filterActions.push(`设置最少房间数为 ${config.filters.roomsMin}`);
+    }
+
+    await agent.aiAct(`点击筛选按钮打开筛选面板，${filterActions.join('，')}，然后点击应用筛选按钮`);
   }
 
-  if (config.filters.areaMin !== undefined) {
-    await agent.aiAction('打开面积筛选器');
-    await sleep(300);
-    await agent.aiAction(`设置最小面积为 ${config.filters.areaMin} 平方米`);
-    await agent.aiAction('确认面积筛选');
-    await sleep(500);
-  }
-
-  if (config.filters.roomsMin !== undefined) {
-    await agent.aiAction('打开房间数筛选器');
-    await sleep(300);
-    await agent.aiAction(`设置最少房间数为 ${config.filters.roomsMin}`);
-    await agent.aiAction('确认房间数筛选');
-    await sleep(500);
-  }
-
-  // Apply/confirm filters
-  await agent.aiAction('确认并应用所有筛选条件');
-
-  // Wait for filtered results
-  await sleep(1500);
+  // Wait for results
+  await agent.aiWaitFor('房源列表已经加载并显示在屏幕上');
 
   logger.info('Search navigation completed');
 }
 
 /**
- * Scroll down to load more property results
+ * Scroll down to load more results
  */
-export async function scrollForMoreResults(agent: AppiumAgent): Promise<boolean> {
+export async function scrollForMoreResults(agent: AndroidAgent): Promise<boolean> {
   logger.debug('Scrolling for more results');
 
-  // Scroll down on the list
-  await agent.aiAction('在房产列表上向下滑动加载更多结果');
+  await agent.aiAct('向下滚动查看更多房源列表');
 
-  // Wait for loading
-  await sleep(2000);
+  // Wait a moment for content to load
+  await sleep(1500);
 
-  // Check if there are more results (no "end of results" indicator)
-  const hasMore = (await agent.aiQuery('检查是否还有更多房产结果，如果没有"已显示全部结果"或类似的结束提示则返回true')) as boolean;
-
-  logger.debug('Scroll result', { hasMore });
+  // Check if there are new items
+  const hasMore = await agent.aiQuery<boolean>('是否还有新的房源列表项加载出来？返回 true 或 false');
 
   return hasMore;
 }
 
 /**
- * Enter property detail page by tapping on list item
+ * Enter property detail page from list
  */
-export async function enterPropertyDetail(agent: AppiumAgent, index: number): Promise<void> {
+export async function enterPropertyDetail(
+  agent: AndroidAgent,
+  index: number
+): Promise<void> {
   logger.info('Entering property detail', { index });
 
-  // Tap on the property item at the given index
-  await agent.aiAction(`点击列表中第 ${index + 1} 个房产条目进入详情页`);
-
-  // Wait for detail page to load
-  await sleep(1500);
-
-  logger.info('Property detail page loaded');
+  await agent.aiAct(`点击第 ${index + 1} 个房源卡片进入详情页`);
+  await agent.aiWaitFor('房源详情页已经完全加载');
 }
 
 /**
- * Go back to the property list from detail page
+ * Go back from detail page to list
  */
-export async function goBackToList(agent: AppiumAgent): Promise<void> {
+export async function goBackToList(agent: AndroidAgent): Promise<void> {
   logger.debug('Going back to list');
-
-  // Tap back button
-  await agent.aiAction('点击返回按钮返回房产列表');
-
-  // Wait for list to load
+  await agent.back();
   await sleep(1000);
-
-  logger.debug('Returned to list');
 }
 
 /**
- * Enter image gallery view
+ * Enter image gallery from detail page
  */
-export async function enterImageGallery(agent: AppiumAgent): Promise<void> {
+export async function enterImageGallery(agent: AndroidAgent): Promise<void> {
   logger.debug('Entering image gallery');
-
-  // Tap on the main image to open gallery
-  await agent.aiAction('点击房产主图片进入图片画廊');
-
-  // Wait for gallery to open
-  await sleep(500);
-
-  logger.debug('Image gallery opened');
+  await agent.aiTap('房源的主图片');
+  await sleep(1000);
 }
 
 /**
  * Navigate to next image in gallery
  */
-export async function nextImage(agent: AppiumAgent): Promise<boolean> {
+export async function nextImage(agent: AndroidAgent): Promise<boolean> {
   logger.debug('Navigating to next image');
 
-  // Swipe left to next image
-  await agent.aiAction('在图片上向左滑动查看下一张图片');
+  // Swipe left to see next image
+  await agent.aiAct('向左滑动查看下一张图片');
+  await sleep(500);
 
-  // Wait for animation
-  await sleep(300);
+  // Check if there's another image
+  const hasNext = await agent.aiQuery<boolean>('是否还有下一张图片可以查看？返回 true 或 false');
 
-  // Check if there are more images
-  const hasMore = (await agent.aiQuery('检查是否还有下一张图片可以查看，如果有下一张图片可滑动则返回true')) as boolean;
-
-  logger.debug('Next image result', { hasMore });
-
-  return hasMore;
+  return hasNext;
 }
 
 /**
- * Exit image gallery view
+ * Exit image gallery
  */
-export async function exitGallery(agent: AppiumAgent): Promise<void> {
+export async function exitGallery(agent: AndroidAgent): Promise<void> {
   logger.debug('Exiting image gallery');
-
-  // Tap close button or swipe down to close
-  await agent.aiAction('点击关闭按钮或向下滑动关闭图片画廊');
-
-  // Wait for gallery to close
+  await agent.back();
   await sleep(500);
-
-  logger.debug('Image gallery closed');
 }
 
 /**
  * Show landlord phone number
  */
-export async function showPhone(agent: AppiumAgent): Promise<string | null> {
+export async function showPhone(agent: AndroidAgent): Promise<string> {
   logger.debug('Showing phone number');
 
-  // Tap on show phone button
-  await agent.aiAction('点击显示电话号码按钮');
-
-  // Wait for phone to appear
+  await agent.aiAct('点击查看房东电话号码的按钮或链接');
   await sleep(500);
 
-  // Extract phone number
-  const phone = (await agent.aiQuery('提取显示的电话号码，如果没有则返回null')) as string | null;
-
-  if (phone) {
-    logger.info('Phone number extracted', { phone });
-  } else {
-    logger.warn('No phone number found');
-  }
+  const phone = await agent.aiQuery<string>('提取房东的电话号码，只返回数字和可能的加号前缀');
 
   return phone;
 }

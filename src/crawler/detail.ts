@@ -1,108 +1,70 @@
-// src/crawler/detail.ts
-import { Browser } from 'webdriverio';
-import { AppiumAgent } from '@midscene/web';
-import fs from 'fs';
-import path from 'path';
-import { logger } from '../utils/logger';
-import { sleep } from '../utils/retry';
+import { AndroidAgent } from '@midscene/android';
 import { Property, createProperty } from '../types/property';
 import {
+  enterPropertyDetail,
+  goBackToList,
   enterImageGallery,
   nextImage,
   exitGallery,
   showPhone,
-  goBackToList
 } from './navigation';
+import { takeScreenshot } from './app';
+import { logger } from '../utils/logger';
+import { sleep } from '../utils/retry';
+import fs from 'fs';
+import path from 'path';
+
+const SCREENSHOT_DIR = './output/screenshots';
 
 /**
- * Capture a screenshot from the current screen
- */
-export async function captureScreenshot(
-  browser: Browser,
-  outputPath: string
-): Promise<string> {
-  logger.debug('Capturing screenshot', { path: outputPath });
-
-  // Ensure output directory exists
-  const dir = path.dirname(outputPath);
-  if (!fs.existsSync(dir)) {
-    fs.mkdirSync(dir, { recursive: true });
-  }
-
-  // Take screenshot using webdriverio
-  const screenshot = await browser.takeScreenshot();
-
-  // Save to file
-  fs.writeFileSync(outputPath, screenshot, 'base64');
-
-  logger.debug('Screenshot saved', { path: outputPath });
-
-  return outputPath;
-}
-
-/**
- * Capture all gallery images for a property
+ * Capture all images from gallery
  */
 export async function captureGalleryImages(
-  agent: AppiumAgent,
-  browser: Browser,
-  propertyId: string,
-  outputDir: string
+  agent: AndroidAgent,
+  propertyId: string
 ): Promise<string[]> {
   logger.info('Capturing gallery images', { propertyId });
 
+  const folder = path.join(SCREENSHOT_DIR, propertyId);
+  if (!fs.existsSync(folder)) {
+    fs.mkdirSync(folder, { recursive: true });
+  }
+
   const screenshots: string[] = [];
+  let imageIndex = 0;
 
-  try {
-    // Enter the gallery
-    await enterImageGallery(agent);
-    await sleep(500);
+  // Enter gallery
+  await enterImageGallery(agent);
 
-    // Capture first image
-    const firstImagePath = path.join(outputDir, `${propertyId}_gallery_0.png`);
-    await captureScreenshot(browser, firstImagePath);
-    screenshots.push(firstImagePath);
+  // Capture first image
+  const firstPath = path.join(folder, `${String(imageIndex + 1).padStart(2, '0')}.png`);
+  await takeScreenshot(agent, firstPath);
+  screenshots.push(firstPath);
+  imageIndex++;
 
-    // Navigate through all images
-    let imageIndex = 1;
-    let hasMore = true;
+  // Navigate through all images
+  let hasNext = true;
+  while (hasNext) {
+    hasNext = await nextImage(agent);
 
-    while (hasMore) {
-      hasMore = await nextImage(agent);
-      await sleep(300);
+    if (hasNext) {
+      const imagePath = path.join(folder, `${String(imageIndex + 1).padStart(2, '0')}.png`);
+      await takeScreenshot(agent, imagePath);
+      screenshots.push(imagePath);
+      imageIndex++;
 
-      if (hasMore) {
-        const imagePath = path.join(outputDir, `${propertyId}_gallery_${imageIndex}.png`);
-        await captureScreenshot(browser, imagePath);
-        screenshots.push(imagePath);
-        imageIndex++;
-
-        // Safety limit
-        if (imageIndex >= 30) {
-          logger.warn('Gallery image limit reached', { propertyId, count: imageIndex });
-          break;
-        }
+      // Safety limit
+      if (imageIndex >= 30) {
+        logger.warn('Reached max image capture limit', { limit: 30 });
+        break;
       }
-    }
-
-    // Exit gallery
-    await exitGallery(agent);
-    await sleep(500);
-
-  } catch (error) {
-    logger.error('Error capturing gallery images', {
-      propertyId,
-      error: (error as Error).message
-    });
-    // Try to exit gallery on error
-    try {
-      await exitGallery(agent);
-    } catch {
-      // Ignore exit errors
     }
   }
 
-  logger.info('Gallery images captured', { propertyId, count: screenshots.length });
+  // Exit gallery
+  await exitGallery(agent);
+
+  logger.info('Gallery capture completed', { count: screenshots.length });
 
   return screenshots;
 }
@@ -111,83 +73,55 @@ export async function captureGalleryImages(
  * Extract property data from detail page
  */
 export async function extractPropertyData(
-  agent: AppiumAgent,
-  browser: Browser,
-  index: number,
-  outputDir: string
+  agent: AndroidAgent,
+  index: number
 ): Promise<Property> {
   logger.info('Extracting property data', { index });
 
-  // Generate unique property ID
-  const propertyId = `prop_${Date.now()}_${index}`;
+  // Enter detail page
+  await enterPropertyDetail(agent, index);
+  await sleep(2000);
 
-  // Capture main screenshot
-  const screenshotPath = path.join(outputDir, `${propertyId}_main.png`);
-  await captureScreenshot(browser, screenshotPath);
+  // Extract basic info
+  const title = await agent.aiQuery<string>('提取房源的标题文字');
+  const priceText = await agent.aiQuery<string>('提取房源的价格，只返回数字');
+  const areaText = await agent.aiQuery<string>('提取房源的面积（平方米），只返回数字');
+  const roomsText = await agent.aiQuery<string>('提取房源的房间数量，只返回数字');
+  const location = await agent.aiQuery<string>('提取房源的位置或地址信息');
+  const description = await agent.aiQuery<string>('提取房源的描述文字');
 
-  // Use AI to extract structured data from the page
-  const extractedData = (await agent.aiQuery(
-    '提取房产详情信息：标题(title)、价格(price，仅数字)、面积(area，平方米数)、房间数(rooms)、位置(location)、描述(description)'
-  )) as {
-    title: string;
-    price: number;
-    area: number;
-    rooms: number;
-    location: string;
-    description: string;
-  };
+  // Parse numbers
+  const price = parseInt(priceText.replace(/[^\d]/g, ''), 10) || 0;
+  const area = parseInt(areaText.replace(/[^\d]/g, ''), 10) || 0;
+  const rooms = parseInt(roomsText.replace(/[^\d]/g, ''), 10) || 0;
 
-  // Capture gallery images
-  const galleryScreenshots = await captureGalleryImages(agent, browser, propertyId, outputDir);
+  // Get phone number
+  const phone = await showPhone(agent);
 
-  // Try to get phone number
-  let phone = '';
-  try {
-    phone = await showPhone(agent) || '';
-    await sleep(300);
-  } catch (error) {
-    logger.warn('Could not extract phone number', { propertyId });
-  }
+  // Generate unique ID
+  const propertyId = require('uuid').v4();
+
+  // Capture screenshots
+  const screenshots = await captureGalleryImages(agent, propertyId);
 
   // Create property object
   const property = createProperty({
     id: propertyId,
-    title: extractedData.title,
-    price: extractedData.price,
-    area: extractedData.area,
-    rooms: extractedData.rooms,
-    location: extractedData.location,
-    description: extractedData.description,
-    phone: phone,
-    screenshots: [screenshotPath, ...galleryScreenshots],
+    title,
+    price,
+    area,
+    rooms,
+    location,
+    description,
+    phone,
+    screenshots,
+    crawledAt: new Date(),
   });
 
-  logger.info('Property data extracted', {
-    propertyId,
-    title: property.title.substring(0, 50),
-    price: property.price
-  });
+  // Go back to list
+  await goBackToList(agent);
+
+  logger.info('Property extracted', { id: propertyId, title });
 
   return property;
-}
-
-/**
- * Process a single property detail page
- */
-export async function processPropertyDetail(
-  agent: AppiumAgent,
-  browser: Browser,
-  index: number,
-  outputDir: string
-): Promise<Property | null> {
-  try {
-    const property = await extractPropertyData(agent, browser, index, outputDir);
-    return property;
-  } catch (error) {
-    logger.error('Failed to process property detail', {
-      index,
-      error: (error as Error).message
-    });
-    return null;
-  }
 }

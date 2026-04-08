@@ -1,7 +1,7 @@
 {
   "name": "idealista-crawler",
   "version": "1.0.0",
-  "description": "AI-powered crawler for idealista property data",
+  "description": "AI-powered crawler for idealista property data using Midscene",
   "main": "dist/index.js",
   "scripts": {
     "build": "tsc",
@@ -9,11 +9,10 @@
     "dev": "ts-node src/index.ts",
     "test": "vitest run",
     "test:watch": "vitest",
-    "test:watermark": "ts-node tests/manual-watermark-test.ts",
     "crawl": "ts-node src/index.ts --once"
   },
   "dependencies": {
-    "@midscene/web": "^0.5.0",
+    "@midscene/android": "^1.7.1",
     "@techstark/opencv-js": "^4.0.0",
     "csv-writer": "^1.0.0",
     "dotenv": "^16.0.0",

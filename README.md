@@ -1,6 +1,6 @@
 # idealista-crawler
 
-AI-powered crawler for extracting property data from the idealista Android app using Appium and Midscene AI.
+AI-powered crawler for extracting property data from the idealista Android app using Midscene AI.
 
 ## Features
 
@@ -10,14 +10,14 @@ AI-powered crawler for extracting property data from the idealista Android app u
 - Screenshot capture with watermark removal
 - CSV export of property data
 - Scheduled crawling with cron
-- Graceful shutdown handling
 
 ## Prerequisites
 
 - Node.js 18+
 - Android device or emulator with idealista app installed
-- Appium server running on localhost:4723
 - ADB (Android Debug Bridge) installed and accessible
+- USB debugging enabled on device
+- AI model API key (for Midscene AI)
 
 ## Setup
 
@@ -37,17 +37,23 @@ AI-powered crawler for extracting property data from the idealista Android app u
    cp .env.example .env
    ```
 
-4. Edit `.env` with your settings:
+4. Configure AI model for Midscene:
+   ```bash
+   export MIDSCENE_MODEL_NAME="your-model-name"
+   export MIDSCENE_MODEL_API_KEY="your-api-key"
+   export MIDSCENE_MODEL_BASE_URL="your-model-base-url"
+   ```
+
+5. Edit `.env` with your settings:
    ```
    CRON_SCHEDULE=0 8 * * *
    DEVICE_TYPE=emulator
    DEVICE_ID=
    ADB_PATH=/usr/local/bin/adb
-   APPIUM_URL=http://localhost:4723
    LOG_LEVEL=info
    ```
 
-5. Configure search parameters in `config/search.config.json`:
+6. Configure search parameters in `config/search.config.json`:
    ```json
    {
      "city": "Madrid",
@@ -62,7 +68,7 @@ AI-powered crawler for extracting property data from the idealista Android app u
    }
    ```
 
-6. Build the project:
+7. Build the project:
    ```bash
    npm run build
    ```
@@ -74,7 +80,7 @@ AI-powered crawler for extracting property data from the idealista Android app u
 ```bash
 npm run crawl
 # or
-node dist/index.js --once
+npx ts-node src/index.ts --once
 ```
 
 ### Start scheduled crawler
@@ -87,12 +93,6 @@ node dist/index.js
 
 The scheduler runs according to the `CRON_SCHEDULE` environment variable (default: daily at 8am).
 
-### Development mode
-
-```bash
-npm run dev -- --once
-```
-
 ## Configuration
 
 ### Environment Variables
@@ -103,8 +103,16 @@ npm run dev -- --once
 | `DEVICE_TYPE` | Device type: `emulator` or `device` | `emulator` |
 | `DEVICE_ID` | Android device ID (empty for first available) | `` |
 | `ADB_PATH` | Path to adb executable | `/usr/local/bin/adb` |
-| `APPIUM_URL` | Appium server URL | `http://localhost:4723` |
 | `LOG_LEVEL` | Logging level: `debug`, `info`, `warn`, `error` | `info` |
+
+### Midscene AI Configuration
+
+| Variable | Description |
+|----------|-------------|
+| `MIDSCENE_MODEL_NAME` | AI model name |
+| `MIDSCENE_MODEL_API_KEY` | AI model API key |
+| `MIDSCENE_MODEL_BASE_URL` | AI model base URL |
+| `MIDSCENE_MODEL_FAMILY` | Model family (e.g., `qwen-vl`, `gpt-4-vision`) |
 
 ### Search Configuration (`config/search.config.json`)
 
@@ -120,46 +128,34 @@ npm run dev -- --once
 
 ## Output
 
-Each crawl session creates a timestamped directory under `output/`:
+Each crawl session creates output under `output/`:
 
 ```
 output/
-  2024-01-15T08-00-00-000Z/
-    properties.csv        # Extracted property data
-    screenshots/
-      property_0/
-        image_0.png      # Screenshots with watermarks removed
-        image_1.png
-      property_1/
-        ...
+  csv/
+    properties-2024-01-15.csv  # Extracted property data
+  screenshots/
+    <property-id>/
+      01.png                  # Screenshots with watermarks removed
+      02.png
   logs/
-    crawl-2024-01-15.log  # Daily log files
+    crawl-2024-01-15.log      # Daily log files
 ```
 
 ### CSV Output Format
 
 | Column | Description |
 |--------|-------------|
-| `id` | Unique identifier |
-| `title` | Property title |
-| `price` | Price in EUR |
-| `area` | Area in square meters |
-| `rooms` | Number of rooms |
-| `location` | Property location |
-| `description` | Property description |
-| `phone` | Contact phone number |
-| `screenshots` | Comma-separated list of screenshot paths |
-| `crawledAt` | Timestamp of extraction |
-
-## Testing
-
-```bash
-# Run tests
-npm test
-
-# Run tests in watch mode
-npm run test:watch
-```
+| `ID` | Unique identifier |
+| `Title` | Property title |
+| `Price (EUR)` | Price in EUR |
+| `Area (m²)` | Area in square meters |
+| `Rooms` | Number of rooms |
+| `Location` | Property location |
+| `Description` | Property description |
+| `Phone` | Contact phone number |
+| `Screenshots` | Semicolon-separated list of screenshot paths |
+| `Crawled At` | Timestamp of extraction |
 
 ## Architecture
 
@@ -170,7 +166,7 @@ src/
     task.ts           # Cron scheduler
   crawler/
     index.ts          # Main orchestrator
-    app.ts            # Appium connection
+    app.ts            # Device connection & app launch
     navigation.ts     # UI navigation
     list.ts           # List crawling
     detail.ts         # Property detail extraction
@@ -186,12 +182,16 @@ src/
     retry.ts          # Retry utility
 ```
 
-## Error Handling
+## How It Works
 
-- Automatic retry on transient failures
-- Graceful shutdown on SIGINT/SIGTERM
-- Comprehensive error logging
-- Recovery from navigation errors
+1. **Connect to device** - Uses Midscene to connect to Android device via ADB
+2. **Launch idealista** - Opens the idealista app
+3. **Search properties** - Navigates to search and applies filters
+4. **Crawl list** - Scrolls through property listings
+5. **Extract details** - For each property, extracts all data fields
+6. **Capture screenshots** - Takes screenshots of all property images
+7. **Remove watermarks** - Processes screenshots to remove idealista watermarks
+8. **Export CSV** - Saves all data to CSV file
 
 ## License
 

@@ -1,0 +1,28 @@
+{
+  "permissions": {
+    "allow": [
+      "Bash(npm install:*)",
+      "Bash(npm view:*)",
+      "Bash(git init:*)",
+      "Bash(git add:*)",
+      "Bash(git commit:*)",
+      "Bash(git -C /Users/jethrozz/Documents/UGit/idealista-crawler log --oneline)",
+      "Bash(git -C /Users/jethrozz/Documents/UGit/idealista-crawler status)",
+      "Bash(npx tsc:*)",
+      "Bash(npm run:*)",
+      "Bash(npm test:*)",
+      "Bash(git:*)",
+      "mcp__zread__search_doc",
+      "WebSearch",
+      "Bash(node:*)",
+      "Bash(npx vitest:*)",
+      "Bash(npx ts-node:*)",
+      "mcp__web-search-prime__web_search_prime",
+      "mcp__web-reader__webReader",
+      "WebFetch(domain:midscenejs.com)",
+      "Bash(find /Users/jethrozz/Documents/UGit/idealista-crawler/node_modules/@midscene -name *.d.ts -exec grep -l aiQuery {})",
+      "Bash(2)",
+      "Bash(find node_modules/@midscene -name *.d.ts)"
+    ]
+  }
+}
