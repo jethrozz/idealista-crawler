@@ -1,0 +1,11 @@
+{
+  "city": "Madrid",
+  "filters": {
+    "priceMin": 500,
+    "priceMax": 2000,
+    "areaMin": 50,
+    "roomsMin": 2
+  },
+  "propertyType": "rent",
+  "maxResults": 50
+}
