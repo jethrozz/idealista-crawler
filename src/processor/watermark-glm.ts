@@ -8,18 +8,29 @@ import { GLMConfig } from './watermark-config';
 const GLM_API_URL = 'https://open.bigmodel.cn/api/paas/v4/chat/completions';
 const PICGO_API_URL = 'https://www.picgo.net/api/1/upload';
 
-const WATERMARK_PROMPT = `这是一张房产截图，请检测图片中所有水印的位置。
+/**
+ * Build watermark detection prompt with image dimensions
+ */
+function buildWatermarkPrompt(imageWidth: number, imageHeight: number): string {
+  return `这是一张尺寸为 ${imageWidth} x ${imageHeight} 像素的房产截图，请检测图片中所有水印的位置。
 
 水印包括：
 1. "idealista" 灰色文字水印 - 通常在图片中间区域
 2. 其他可能的水印 - 可能出现在四个角落（左上、右上、左下、右下）
 
-请以 JSON 数组格式返回所有水印区域的坐标：
+请以 JSON 数组格式返回所有水印区域的精确坐标（基于图片实际尺寸 ${imageWidth} x ${imageHeight}）：
 [{"x": 100, "y": 50, "width": 200, "height": 30}, ...]
+
+其中：
+- x: 水印区域左上角的 x 坐标（0 到 ${imageWidth}）
+- y: 水印区域左上角的 y 坐标（0 到 ${imageHeight}）
+- width: 水印区域的宽度
+- height: 水印区域的高度
 
 如果没有检测到水印，返回空数组：[]
 
 只返回 JSON，不要其他解释。`;
+}
 
 /**
  * Upload image to PicGo and get URL
@@ -85,11 +96,15 @@ export async function uploadImageToPicGo(
  */
 export async function callGLMAPI(
   imageUrl: string,
-  config: GLMConfig
+  config: GLMConfig,
+  imageWidth: number,
+  imageHeight: number
 ): Promise<string> {
   if (!config.apiKey) {
     throw new Error('API key is required');
   }
+
+  const prompt = buildWatermarkPrompt(imageWidth, imageHeight);
 
   let response: Response;
   try {
@@ -112,7 +127,7 @@ export async function callGLMAPI(
             },
             {
               type: 'text',
-              text: WATERMARK_PROMPT,
+              text: prompt,
             },
           ],
         }],
@@ -190,8 +205,10 @@ export async function detectWatermarksWithGLM(
   const imageWidth = metadata.width || 0;
   const imageHeight = metadata.height || 0;
 
-  // Call GLM API with image URL
-  const responseText = await callGLMAPI(imageUrl, config);
+  logger.info('Image dimensions', { width: imageWidth, height: imageHeight });
+
+  // Call GLM API with image URL and dimensions
+  const responseText = await callGLMAPI(imageUrl, config, imageWidth, imageHeight);
 
   // Parse response
   const regions = parseGLMResponse(responseText, imageWidth, imageHeight);
