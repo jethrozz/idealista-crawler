@@ -2,7 +2,7 @@ import fs from 'fs';
 import path from 'path';
 import sharp from 'sharp';
 import { logger } from '../utils/logger';
-import { WatermarkRegion } from './watermark';
+import { WatermarkRegion, refineWatermarkRegions } from './watermark';
 import { GLMConfig } from './watermark-config';
 
 const GLM_API_URL = 'https://open.bigmodel.cn/api/paas/v4/chat/completions';
@@ -186,7 +186,7 @@ export function parseGLMResponse(
 }
 
 /**
- * Detect watermarks using GLM vision model
+ * Detect watermarks using GLM vision model + OpenCV refinement
  */
 export async function detectWatermarksWithGLM(
   imagePath: string,
@@ -210,10 +210,18 @@ export async function detectWatermarksWithGLM(
   // Call GLM API with image URL and dimensions
   const responseText = await callGLMAPI(imageUrl, config, imageWidth, imageHeight);
 
-  // Parse response
-  const regions = parseGLMResponse(responseText, imageWidth, imageHeight);
+  // Parse GLM response (rough coordinates)
+  const glmRegions = parseGLMResponse(responseText, imageWidth, imageHeight);
 
-  logger.info('GLM detection complete', { regionsFound: regions.length });
+  logger.info('GLM detection found regions', { count: glmRegions.length, regions: glmRegions });
 
-  return regions;
+  // Refine with OpenCV (±40 pixels around GLM coordinates)
+  const refinedRegions = await refineWatermarkRegions(imagePath, glmRegions, 40);
+
+  logger.info('OpenCV refinement complete', {
+    original: glmRegions.length,
+    refined: refinedRegions.length
+  });
+
+  return refinedRegions;
 }

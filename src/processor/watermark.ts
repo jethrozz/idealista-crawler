@@ -389,6 +389,173 @@ export async function detectIdealistaWatermarks(imagePath: string): Promise<Wate
 }
 
 /**
+ * 在指定区域附近精确定位水印
+ * 用于 GLM 返回的大概坐标，用 OpenCV 颜色检测精确定位
+ * @param imagePath 图片路径
+ * @param glmRegion GLM 返回的大概坐标
+ * @param expandRadius 扩展半径（默认40像素）
+ * @returns 精确的水印坐标，如果未找到则返回原坐标
+ */
+export async function refineWatermarkRegion(
+  imagePath: string,
+  glmRegion: WatermarkRegion,
+  expandRadius: number = 40
+): Promise<WatermarkRegion> {
+  await initOpenCV();
+
+  const imageBuffer = await sharp(imagePath)
+    .ensureAlpha()
+    .raw()
+    .toBuffer({ resolveWithObject: true });
+  const { data, info } = imageBuffer;
+
+  // Create OpenCV Mat
+  const mat = new cv.Mat(info.height, info.width, cv.CV_8UC4);
+  mat.data.set(data);
+
+  // Convert to RGB
+  const matRGB = new cv.Mat();
+  cv.cvtColor(mat, matRGB, cv.COLOR_RGBA2RGB);
+
+  // 定义搜索区域（GLM坐标 ± expandRadius）
+  const searchX = Math.max(0, glmRegion.x - expandRadius);
+  const searchY = Math.max(0, glmRegion.y - expandRadius);
+  const searchWidth = Math.min(info.width - searchX, glmRegion.width + 2 * expandRadius);
+  const searchHeight = Math.min(info.height - searchY, glmRegion.height + 2 * expandRadius);
+
+  logger.debug('搜索区域', {
+    glm: glmRegion,
+    search: { x: searchX, y: searchY, w: searchWidth, h: searchHeight },
+    expandRadius
+  });
+
+  // 检测 #969796 颜色
+  const targetR = 150, targetG = 151, targetB = 150;
+  const tolerance = 25;
+
+  const lower = new cv.Mat(matRGB.rows, matRGB.cols, matRGB.type());
+  const upper = new cv.Mat(matRGB.rows, matRGB.cols, matRGB.type());
+
+  lower.setTo(new cv.Scalar(
+    Math.max(0, targetB - tolerance),
+    Math.max(0, targetG - tolerance),
+    Math.max(0, targetR - tolerance),
+    0
+  ));
+  upper.setTo(new cv.Scalar(
+    Math.min(255, targetB + tolerance),
+    Math.min(255, targetG + tolerance),
+    Math.min(255, targetR + tolerance),
+    255
+  ));
+
+  const colorMask = new cv.Mat();
+  cv.inRange(matRGB, lower, upper, colorMask);
+
+  // 形态学操作
+  const kernel = cv.Mat.ones(3, 3, cv.CV_8U);
+  cv.morphologyEx(colorMask, colorMask, cv.MORPH_CLOSE, kernel);
+  cv.morphologyEx(colorMask, colorMask, cv.MORPH_OPEN, kernel);
+
+  // 查找轮廓
+  const contours = new cv.MatVector();
+  const hierarchy = new cv.Mat();
+  cv.findContours(colorMask, contours, hierarchy, cv.RETR_EXTERNAL, cv.CHAIN_APPROX_SIMPLE);
+
+  // 在搜索区域内找最匹配的轮廓
+  const numContours = (contours as unknown as { size(): number }).size();
+  let bestRegion: WatermarkRegion | null = null;
+  let bestScore = 0;
+
+  for (let i = 0; i < numContours; i++) {
+    const contour = contours.get(i);
+    const boundingRect = cv.boundingRect(contour);
+
+    // 检查轮廓是否在搜索区域内
+    const centerX = boundingRect.x + boundingRect.width / 2;
+    const centerY = boundingRect.y + boundingRect.height / 2;
+
+    const isInSearchArea = (
+      centerX >= searchX && centerX <= searchX + searchWidth &&
+      centerY >= searchY && centerY <= searchY + searchHeight
+    );
+
+    if (!isInSearchArea) {
+      continue;
+    }
+
+    // 计算匹配分数：尺寸合适 + 距离 GLM 中心近
+    const aspectRatio = boundingRect.width / boundingRect.height;
+    const isFlatText = aspectRatio > 2 && aspectRatio < 20; // 水印通常是扁平文字
+    const hasValidSize = boundingRect.width >= 30 && boundingRect.height >= 8;
+
+    if (isFlatText && hasValidSize) {
+      // 计算与 GLM 中心的距离
+      const glmCenterX = glmRegion.x + glmRegion.width / 2;
+      const glmCenterY = glmRegion.y + glmRegion.height / 2;
+      const distance = Math.sqrt(
+        Math.pow(centerX - glmCenterX, 2) + Math.pow(centerY - glmCenterY, 2)
+      );
+
+      // 分数：尺寸越大越好，距离越近越好
+      const sizeScore = boundingRect.width * boundingRect.height;
+      const distanceScore = Math.max(0, 100 - distance); // 距离100像素内得分
+      const score = sizeScore + distanceScore * 10;
+
+      if (score > bestScore) {
+        bestScore = score;
+        bestRegion = {
+          x: Math.max(0, boundingRect.x - 5),
+          y: Math.max(0, boundingRect.y - 3),
+          width: Math.min(info.width - boundingRect.x, boundingRect.width + 10),
+          height: Math.min(info.height - boundingRect.y, boundingRect.height + 6),
+        };
+      }
+    }
+  }
+
+  // Cleanup
+  mat.delete();
+  matRGB.delete();
+  colorMask.delete();
+  lower.delete();
+  upper.delete();
+  kernel.delete();
+  contours.delete();
+  hierarchy.delete();
+
+  if (bestRegion) {
+    logger.info('OpenCV 精确定位成功', {
+      glm: glmRegion,
+      refined: bestRegion,
+      score: bestScore
+    });
+    return bestRegion;
+  } else {
+    logger.warn('OpenCV 精确定位未找到，使用 GLM 原坐标', { glm: glmRegion });
+    return glmRegion;
+  }
+}
+
+/**
+ * 批量精确定位水印区域
+ */
+export async function refineWatermarkRegions(
+  imagePath: string,
+  glmRegions: WatermarkRegion[],
+  expandRadius: number = 40
+): Promise<WatermarkRegion[]> {
+  const refinedRegions: WatermarkRegion[] = [];
+
+  for (const region of glmRegions) {
+    const refined = await refineWatermarkRegion(imagePath, region, expandRadius);
+    refinedRegions.push(refined);
+  }
+
+  return refinedRegions;
+}
+
+/**
  * 检测 idealista 水印区域（单个，兼容旧接口）
  */
 export async function detectIdealistaWatermark(imagePath: string): Promise<WatermarkRegion | null> {
