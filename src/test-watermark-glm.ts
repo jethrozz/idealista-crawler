@@ -27,21 +27,23 @@ async function drawRegionsOnImage(
   const { data, info } = imageBuffer;
 
   const mat = new cv.Mat(info.height, info.width, cv.CV_8UC4);
-  mat.data.set(data);
+  try {
+    mat.data.set(data);
 
-  const scalar = new cv.Scalar(color[0], color[1], color[2], 255);
-  for (const region of regions) {
-    const pt1 = new cv.Point(region.x, region.y);
-    const pt2 = new cv.Point(region.x + region.width, region.y + region.height);
-    cv.rectangle(mat, pt1, pt2, scalar, 2, cv.LINE_8, 0);
+    const scalar = new cv.Scalar(color[0], color[1], color[2], 255);
+    for (const region of regions) {
+      const pt1 = new cv.Point(region.x, region.y);
+      const pt2 = new cv.Point(region.x + region.width, region.y + region.height);
+      cv.rectangle(mat, pt1, pt2, scalar, 2, cv.LINE_8, 0);
+    }
+
+    const resultData = Uint8Array.from(mat.data);
+    await sharp(Buffer.from(resultData), {
+      raw: { width: info.width, height: info.height, channels: 4 },
+    }).png().toFile(outputPath);
+  } finally {
+    mat.delete();
   }
-
-  const resultData = Uint8Array.from(mat.data);
-  await sharp(Buffer.from(resultData), {
-    raw: { width: info.width, height: info.height, channels: 4 },
-  }).png().toFile(outputPath);
-
-  mat.delete();
 }
 
 async function testGLMDetection(imagePath: string, compare: boolean) {
@@ -71,11 +73,9 @@ async function testGLMDetection(imagePath: string, compare: boolean) {
   const config = getWatermarkConfig();
 
   if (!config.glm.apiKey) {
-    console.error('缺少 API Key，请设置 ZHIPU_API_KEY 或 MIDSCENE_MODEL_API_KEY');
-    console.log('\n使用环境变量中的 MIDSCENE_MODEL_API_KEY:');
     config.glm.apiKey = process.env.MIDSCENE_MODEL_API_KEY || '';
     if (!config.glm.apiKey) {
-      console.error('仍未找到 API Key');
+      console.error('缺少 API Key，请设置 ZHIPU_API_KEY 或 MIDSCENE_MODEL_API_KEY');
       return;
     }
   }
