@@ -9,7 +9,9 @@
     "dev": "ts-node src/index.ts",
     "test": "vitest run",
     "test:watch": "vitest",
-    "crawl": "ts-node src/index.ts --once"
+    "crawl": "ts-node src/index.ts --once",
+    "test:watermark": "ts-node src/test-watermark.ts",
+    "test:glm": "ts-node src/test-watermark-glm.ts"
   },
   "dependencies": {
     "@midscene/android": "^1.7.1",
