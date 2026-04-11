@@ -11,7 +11,7 @@ export interface WatermarkRegion {
   height: number;
 }
 
-export type InpaintMethod = 'telea' | 'ns' | 'blur';
+export type InpaintMethod = 'telea' | 'ns' | 'blur' | 'smooth';
 
 // Track if OpenCV has been initialized
 let opencvInitialized = false;
@@ -736,8 +736,40 @@ export async function inpaintRegion(
 
   // Apply inpainting based on method
   const result = new cv.Mat();
-  if (method === 'blur') {
-    // Gaussian blur approach
+  if (method === 'smooth') {
+    // Smooth method: feathered mask + multi-pass blur + edge sampling
+    // 1. Create feathered mask (edges are softer)
+    const featheredMask = new cv.Mat();
+    const blurKernel = new cv.Size(21, 21);
+    cv.GaussianBlur(mask, featheredMask, blurKernel, 0);
+
+    // 2. Apply strong blur to the original image
+    const stronglyBlurred = new cv.Mat();
+    cv.GaussianBlur(matRGB, stronglyBlurred, new cv.Size(31, 31), 0);
+
+    // 3. Create result by blending based on feathered mask
+    matRGB.copyTo(result);
+    for (let y = 0; y < info.height; y++) {
+      for (let x = 0; x < info.width; x++) {
+        const maskValue = featheredMask.data[y * info.width + x];
+        if (maskValue > 0) {
+          const idx = (y * info.width + x) * 3;
+          // Blend factor based on mask value (0-255)
+          const blend = maskValue / 255;
+          result.data[idx] = Math.round(matRGB.data[idx] * (1 - blend) + stronglyBlurred.data[idx] * blend);
+          result.data[idx + 1] = Math.round(matRGB.data[idx + 1] * (1 - blend) + stronglyBlurred.data[idx + 1] * blend);
+          result.data[idx + 2] = Math.round(matRGB.data[idx + 2] * (1 - blend) + stronglyBlurred.data[idx + 2] * blend);
+        }
+      }
+    }
+
+    // 4. Apply final light blur to smooth edges
+    cv.GaussianBlur(result, result, new cv.Size(5, 5), 0);
+
+    featheredMask.delete();
+    stronglyBlurred.delete();
+  } else if (method === 'blur') {
+    // Gaussian blur approach (simple)
     const blurred = new cv.Mat();
     const ksize = new cv.Size(radius * 2 + 1, radius * 2 + 1);
     cv.GaussianBlur(matRGB, blurred, ksize, 0);

@@ -4,7 +4,7 @@ dotenv.config();
 
 export type DetectionStrategy = 'glm' | 'opencv' | 'glm-fallback-opencv' | 'fixed';
 export type GLMModel = 'glm-4.6v' | 'glm-4.6v';
-export type InpaintMethod = 'telea' | 'ns' | 'blur';
+export type InpaintMethod = 'telea' | 'ns' | 'blur' | 'smooth';
 
 export interface GLMConfig {
   model: GLMModel;
@@ -43,7 +43,7 @@ const DEFAULT_CONFIG: WatermarkConfig = {
     picgoApiKey: process.env.PICGO_API_KEY || '',
     timeout: 30000,
   },
-  inpaintMethod: 'telea',
+  inpaintMethod: 'smooth',
   inpaintRadius: 5,
   fixedRegions: DEFAULT_FIXED_REGIONS,
 };
