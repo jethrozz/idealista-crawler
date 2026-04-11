@@ -563,8 +563,14 @@ export async function detectIdealistaWatermark(imagePath: string): Promise<Water
   return regions.length > 0 ? regions[0] : null;
 }
 
+// 固定水印位置
+const FIXED_WATERMARK_REGIONS: WatermarkRegion[] = [
+  { x: 415, y: 340, width: 245, height: 40 },  // idealista 水印
+  { x: 950, y: 660, width: 80, height: 10 },   // 角落水印
+];
+
 /**
- * 去除水印使用 OpenCV inpainting
+ * 去除水印使用 OpenCV inpainting（固定坐标）
  */
 export async function removeWatermark(
   imagePath: string,
@@ -577,16 +583,8 @@ export async function removeWatermark(
     const croppedPath = outputPath.replace('.png', '-cropped.png');
     await cropToContentArea(imagePath, croppedPath);
 
-    // 2. 检测所有水印
-    const watermarkRegions = await detectIdealistaWatermarks(croppedPath);
-
-    // 如果没有水印，直接使用裁剪后的图片
-    if (watermarkRegions.length === 0) {
-      fs.copyFileSync(croppedPath, outputPath);
-      fs.unlinkSync(croppedPath);
-      logger.info('无需去除水印，已保存裁剪后的图片', { path: outputPath });
-      return;
-    }
+    // 2. 使用固定水印位置
+    const watermarkRegions = FIXED_WATERMARK_REGIONS;
 
     // 3. 去除所有水印
     const imageBuffer = await sharp(croppedPath)
@@ -646,10 +644,10 @@ export async function removeWatermark(
     // 删除临时裁剪文件
     fs.unlinkSync(croppedPath);
 
-    logger.info('水印去除完成', {
+    logger.info('水印去除完成（固定坐标）', {
       input: imagePath,
       output: outputPath,
-      watermarkCount: watermarkRegions.length
+      watermarkRegions
     });
   } catch (error) {
     logger.error('水印处理失败', { path: imagePath, error: String(error) });
