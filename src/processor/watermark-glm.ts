@@ -20,7 +20,7 @@ const WATERMARK_PROMPT = `这是一张房产截图，请检测图片中所有水
 只返回 JSON，不要其他解释。`;
 
 /**
- * Convert image file to base64 string
+ * Convert image file to base64 data URL
  */
 export async function imageToBase64(imagePath: string): Promise<string> {
   if (!fs.existsSync(imagePath)) {
@@ -31,7 +31,7 @@ export async function imageToBase64(imagePath: string): Promise<string> {
     .png()
     .toBuffer();
 
-  return imageBuffer.toString('base64');
+  return `data:image/png;base64,${imageBuffer.toString('base64')}`;
 }
 
 /**
@@ -45,32 +45,37 @@ export async function callGLMAPI(
     throw new Error('API key is required');
   }
 
-  const response = await fetch(GLM_API_URL, {
-    method: 'POST',
-    headers: {
-      'Authorization': `Bearer ${config.apiKey}`,
-      'Content-Type': 'application/json',
-    },
-    body: JSON.stringify({
-      model: config.model,
-      messages: [{
-        role: 'user',
-        content: [
-          {
-            type: 'image_url',
-            image_url: {
-              url: base64Image,
+  let response: Response;
+  try {
+    response = await fetch(GLM_API_URL, {
+      method: 'POST',
+      headers: {
+        'Authorization': `Bearer ${config.apiKey}`,
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify({
+        model: config.model,
+        messages: [{
+          role: 'user',
+          content: [
+            {
+              type: 'image_url',
+              image_url: {
+                url: base64Image,
+              },
             },
-          },
-          {
-            type: 'text',
-            text: WATERMARK_PROMPT,
-          },
-        ],
-      }],
-    }),
-    signal: AbortSignal.timeout(config.timeout),
-  });
+            {
+              type: 'text',
+              text: WATERMARK_PROMPT,
+            },
+          ],
+        }],
+      }),
+      signal: AbortSignal.timeout(config.timeout),
+    });
+  } catch (error) {
+    throw new Error(`Failed to connect to GLM API: ${error instanceof Error ? error.message : String(error)}`);
+  }
 
   if (!response.ok) {
     const errorText = await response.text();
@@ -78,7 +83,12 @@ export async function callGLMAPI(
   }
 
   const data = await response.json();
-  return data.choices?.[0]?.message?.content || '';
+  const content = data.choices?.[0]?.message?.content;
+  if (content === undefined || content === null) {
+    logger.warn('Unexpected GLM API response structure', { response: data });
+    return '';
+  }
+  return content;
 }
 
 /**
@@ -94,7 +104,7 @@ export function parseGLMResponse(
 
   // Remove markdown code block if present
   if (jsonText.startsWith('```')) {
-    jsonText = jsonText.replace(/```json?\n?/g, '').replace(/```$/g, '').trim();
+    jsonText = jsonText.replace(/```(?:json)?\n?/g, '').replace(/```$/g, '').trim();
   }
 
   // Parse JSON
