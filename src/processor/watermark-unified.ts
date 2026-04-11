@@ -23,15 +23,23 @@ export async function processWatermark(
   });
 
   try {
-    // Step 1: Crop to content area
-    const croppedPath = outputPath.replace('.png', '-cropped.png');
-    await cropToContentArea(imagePath, croppedPath);
+    // Step 1: Crop to content area (skip for fixed strategy)
+    let croppedPath = imagePath;
+    if (config.detectionStrategy !== 'fixed') {
+      croppedPath = outputPath.replace('.png', '-cropped.png');
+      await cropToContentArea(imagePath, croppedPath);
+    }
 
     // Step 2: Detect watermarks based on strategy
     let regions: WatermarkRegion[] = [];
     let detectionSource = '';
 
-    if (config.detectionStrategy === 'opencv') {
+    if (config.detectionStrategy === 'fixed') {
+      // Use fixed regions from config
+      regions = config.fixedRegions || [];
+      detectionSource = 'fixed';
+      logger.info('Using fixed watermark regions', { regions });
+    } else if (config.detectionStrategy === 'opencv') {
       regions = await detectIdealistaWatermarks(croppedPath);
       detectionSource = 'opencv';
     } else {
@@ -60,15 +68,24 @@ export async function processWatermark(
 
     // Step 3: Inpaint if regions found
     if (regions.length === 0) {
-      fs.copyFileSync(croppedPath, outputPath);
-      fs.unlinkSync(croppedPath);
-      logger.info('No watermarks detected, saved cropped image');
+      if (config.detectionStrategy === 'fixed') {
+        fs.copyFileSync(imagePath, outputPath);
+      } else {
+        fs.copyFileSync(croppedPath, outputPath);
+        if (croppedPath !== imagePath) fs.unlinkSync(croppedPath);
+      }
+      logger.info('No watermarks detected, saved image');
       return;
     }
 
-    await inpaintRegion(croppedPath, regions, outputPath, config.inpaintMethod, config.inpaintRadius);
+    // For fixed strategy, use original image path
+    const sourcePath = config.detectionStrategy === 'fixed' ? imagePath : croppedPath;
+    await inpaintRegion(sourcePath, regions, outputPath, config.inpaintMethod, config.inpaintRadius);
 
-    fs.unlinkSync(croppedPath);
+    // Cleanup cropped file if created
+    if (croppedPath !== imagePath) {
+      fs.unlinkSync(croppedPath);
+    }
     logger.info('Watermark processing complete', { outputPath });
   } catch (error) {
     logger.error('Watermark processing failed', { path: imagePath, error: String(error) });
