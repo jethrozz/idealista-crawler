@@ -1,10 +1,12 @@
 import fs from 'fs';
+import path from 'path';
 import sharp from 'sharp';
 import { logger } from '../utils/logger';
 import { WatermarkRegion } from './watermark';
 import { GLMConfig } from './watermark-config';
 
 const GLM_API_URL = 'https://open.bigmodel.cn/api/paas/v4/chat/completions';
+const PICGO_API_URL = 'https://www.picgo.net/api/1/upload';
 
 const WATERMARK_PROMPT = `这是一张房产截图，请检测图片中所有水印的位置。
 
@@ -20,25 +22,69 @@ const WATERMARK_PROMPT = `这是一张房产截图，请检测图片中所有水
 只返回 JSON，不要其他解释。`;
 
 /**
- * Convert image file to base64 data URL
+ * Upload image to PicGo and get URL
  */
-export async function imageToBase64(imagePath: string): Promise<string> {
+export async function uploadImageToPicGo(
+  imagePath: string,
+  picgoApiKey: string
+): Promise<string> {
   if (!fs.existsSync(imagePath)) {
     throw new Error(`Image file not found: ${imagePath}`);
   }
 
-  const imageBuffer = await sharp(imagePath)
-    .png()
-    .toBuffer();
+  if (!picgoApiKey) {
+    throw new Error('PicGo API key is required');
+  }
 
-  return `data:image/png;base64,${imageBuffer.toString('base64')}`;
+  // Read image file
+  const imageBuffer = fs.readFileSync(imagePath);
+  const fileName = path.basename(imagePath);
+
+  // Create FormData
+  const formData = new FormData();
+  formData.append('source', new Blob([imageBuffer]), fileName);
+
+  logger.info('Uploading image to PicGo', { imagePath, fileName });
+
+  let response: Response;
+  try {
+    response = await fetch(PICGO_API_URL, {
+      method: 'POST',
+      headers: {
+        'X-API-Key': picgoApiKey,
+      },
+      body: formData,
+      signal: AbortSignal.timeout(30000),
+    });
+  } catch (error) {
+    throw new Error(`Failed to connect to PicGo API: ${error instanceof Error ? error.message : String(error)}`);
+  }
+
+  if (!response.ok) {
+    const errorText = await response.text();
+    throw new Error(`PicGo API error: ${response.status} - ${errorText}`);
+  }
+
+  const data = await response.json() as {
+    status_code: number;
+    image?: { url?: string };
+  };
+
+  if (data.status_code !== 200 || !data.image?.url) {
+    throw new Error(`PicGo upload failed: ${JSON.stringify(data)}`);
+  }
+
+  const imageUrl = data.image.url;
+  logger.info('Image uploaded to PicGo', { imageUrl });
+
+  return imageUrl;
 }
 
 /**
- * Call GLM API to detect watermarks
+ * Call GLM API to detect watermarks using image URL
  */
 export async function callGLMAPI(
-  base64Image: string,
+  imageUrl: string,
   config: GLMConfig
 ): Promise<string> {
   if (!config.apiKey) {
@@ -61,7 +107,7 @@ export async function callGLMAPI(
             {
               type: 'image_url',
               image_url: {
-                url: base64Image,
+                url: imageUrl,
               },
             },
             {
@@ -133,16 +179,19 @@ export async function detectWatermarksWithGLM(
 ): Promise<WatermarkRegion[]> {
   logger.info('Starting GLM watermark detection', { imagePath, model: config.model });
 
-  // Convert image to base64
-  const base64Image = await imageToBase64(imagePath);
+  // Upload image to PicGo first
+  if (!config.picgoApiKey) {
+    throw new Error('PicGo API key is required for GLM detection. Set PICGO_API_KEY environment variable.');
+  }
+  const imageUrl = await uploadImageToPicGo(imagePath, config.picgoApiKey);
 
   // Get image dimensions
   const metadata = await sharp(imagePath).metadata();
   const imageWidth = metadata.width || 0;
   const imageHeight = metadata.height || 0;
 
-  // Call GLM API
-  const responseText = await callGLMAPI(base64Image, config);
+  // Call GLM API with image URL
+  const responseText = await callGLMAPI(imageUrl, config);
 
   // Parse response
   const regions = parseGLMResponse(responseText, imageWidth, imageHeight);

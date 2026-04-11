@@ -32,7 +32,7 @@ describe('processWatermark', () => {
   it('should handle glm-fallback-opencv when GLM fails', async () => {
     const config = getWatermarkConfig({
       detectionStrategy: 'glm-fallback-opencv',
-      glm: { model: 'glm-4.6v-flash', apiKey: 'invalid-key', timeout: 5000 }
+      glm: { model: 'glm-4.6v-flash', apiKey: 'invalid-key', picgoApiKey: 'invalid-picgo-key', timeout: 5000 }
     });
     const outputPath = path.join(outputDir, 'fallback-test.png');
     await processWatermark(testImage, outputPath, config);

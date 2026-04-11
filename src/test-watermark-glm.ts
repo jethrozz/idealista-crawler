@@ -72,13 +72,26 @@ async function testGLMDetection(imagePath: string, compare: boolean) {
   console.log('\n1. GLM 水印检测...');
   const config = getWatermarkConfig();
 
+  // Check and set API keys
   if (!config.glm.apiKey) {
     config.glm.apiKey = process.env.MIDSCENE_MODEL_API_KEY || '';
     if (!config.glm.apiKey) {
-      console.error('缺少 API Key，请设置 ZHIPU_API_KEY 或 MIDSCENE_MODEL_API_KEY');
+      console.error('缺少 GLM API Key，请设置 ZHIPU_API_KEY 或 MIDSCENE_MODEL_API_KEY');
       return;
     }
   }
+
+  if (!config.glm.picgoApiKey) {
+    config.glm.picgoApiKey = process.env.PICGO_API_KEY || '';
+    if (!config.glm.picgoApiKey) {
+      console.error('缺少 PicGo API Key，请设置 PICGO_API_KEY（用于图片上传）');
+      return;
+    }
+  }
+
+  console.log('   配置信息:');
+  console.log('   - GLM Model:', config.glm.model);
+  console.log('   - PicGo API Key: 已配置');
 
   try {
     const glmRegions = await detectWatermarksWithGLM(imagePath, config.glm);

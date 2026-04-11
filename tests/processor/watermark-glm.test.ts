@@ -2,18 +2,29 @@ import { describe, it, expect, vi } from 'vitest';
 import { detectWatermarksWithGLM, parseGLMResponse } from '../../src/processor/watermark-glm';
 
 describe('detectWatermarksWithGLM', () => {
-  it('should throw error when API key is missing', async () => {
+  it('should throw error when GLM API key is missing', async () => {
     await expect(detectWatermarksWithGLM('./tests/fixtures/04.png', {
       model: 'glm-4.6v-flash',
       apiKey: '',
+      picgoApiKey: 'test-picgo-key',
       timeout: 30000,
     })).rejects.toThrow('API key is required');
+  });
+
+  it('should throw error when PicGo API key is missing', async () => {
+    await expect(detectWatermarksWithGLM('./tests/fixtures/04.png', {
+      model: 'glm-4.6v-flash',
+      apiKey: 'test-key',
+      picgoApiKey: '',
+      timeout: 30000,
+    })).rejects.toThrow('PicGo API key is required');
   });
 
   it('should throw error when image file does not exist', async () => {
     await expect(detectWatermarksWithGLM('./nonexistent.png', {
       model: 'glm-4.6v-flash',
       apiKey: 'test-key',
+      picgoApiKey: 'test-picgo-key',
       timeout: 30000,
     })).rejects.toThrow('Image file not found');
   });
