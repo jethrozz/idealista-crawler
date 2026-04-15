@@ -27,7 +27,7 @@ export async function processWatermark(
   try {
     // Step 1: Crop to content area (skip for fixed strategy)
     let croppedPath = imagePath;
-    if (config.detectionStrategy !== 'fixed') {
+    if (config.detectionStrategy !== 'fixed' && config.detectionStrategy !== 'meitu' && config.detectionStrategy !== 'seedream') {
       croppedPath = outputPath.replace('.png', '-cropped.png');
       await cropToContentArea(imagePath, croppedPath);
     }
