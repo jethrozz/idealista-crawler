@@ -56,7 +56,7 @@ export const DEFAULT_FIXED_REGIONS: WatermarkRegion[] = [
 ];
 
 const DEFAULT_CONFIG: WatermarkConfig = {
-  detectionStrategy: 'fixed',
+  detectionStrategy: 'seedream',
   glm: {
     model: 'glm-4.6v',
     apiKey: process.env.ZHIPU_API_KEY || process.env.MIDSCENE_MODEL_API_KEY || '',
@@ -76,7 +76,7 @@ const DEFAULT_CONFIG: WatermarkConfig = {
     apiKey: process.env.DOUBAO_API_KEY || '',
     endpointId: process.env.DOUBAO_ENDPOINT_ID || '',
     timeout: 60000,
-    prompt: '去除水印，保持原图内容和风格不变，生成一张干净的图片',
+    prompt: '去除所有水印(尤其是图片中间的idealista字样的水印)，保持原图内容和风格不变，生成一张干净的图片',
   },
   inpaintMethod: 'smooth',
   inpaintRadius: 5,
