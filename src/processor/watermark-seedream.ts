@@ -46,7 +46,7 @@ async function callSeedreamAPI(
   const body = JSON.stringify({
     model: config.endpointId,
     prompt: config.prompt,
-    image: [{ url: imageBase64Url }],
+    image: imageBase64Url,
     size: `${width}x${height}`,
     output_format: 'png',
     watermark: false,
