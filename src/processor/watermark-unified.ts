@@ -50,15 +50,17 @@ export async function processWatermark(
     } else if (config.detectionStrategy === 'seedream') {
       // 1. 先裁剪图片（去除上下黑边和文字描述区域）
       const croppedPath = outputPath.replace('.png', '-cropped.png');
-      await cropToContentArea(imagePath, croppedPath);
+      try {
+        await cropToContentArea(imagePath, croppedPath);
 
-      // 2. 用 Seedream 对裁剪后的图片进行去水印
-      await removeWatermarkWithSeedream(croppedPath, outputPath, config.seedream);
+        // 2. 用 Seedream 对裁剪后的图片进行去水印
+        await removeWatermarkWithSeedream(croppedPath, outputPath, config.seedream);
 
-      // 3. 清理临时裁剪文件
-      fs.unlinkSync(croppedPath);
-
-      logger.info('Seedream watermark removal complete', { outputPath });
+        logger.info('Seedream watermark removal complete', { outputPath });
+      } finally {
+        // 3. 清理临时裁剪文件（无论成功还是失败）
+        fs.unlinkSync(croppedPath);
+      }
       return;
     } else if (config.detectionStrategy === 'opencv') {
       regions = await detectIdealistaWatermarks(croppedPath);
