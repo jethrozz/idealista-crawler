@@ -11,13 +11,16 @@
     "test:watch": "vitest",
     "crawl": "ts-node src/index.ts --once",
     "test:watermark": "ts-node src/test-watermark.ts",
-    "test:glm": "ts-node src/test-watermark-glm.ts"
+    "test:glm": "ts-node src/test-watermark-glm.ts",
+    "test:meitu": "ts-node src/test-watermark-meitu.ts",
+    "test:seedream": "ts-node src/test-watermark-seedream.ts"
   },
   "dependencies": {
     "@midscene/android": "^1.7.1",
     "@techstark/opencv-js": "^4.0.0",
     "csv-writer": "^1.0.0",
     "dotenv": "^16.0.0",
+    "moment": "^2.30.1",
     "node-cron": "^3.0.0",
     "sharp": "^0.32.0",
     "uuid": "^9.0.0"
