@@ -12,7 +12,9 @@ const SEEDREAM_API_URL = 'https://ark.cn-beijing.volces.com/api/v3/images/genera
 function imageToBase64DataUrl(imagePath: string): string {
   const buffer = fs.readFileSync(imagePath);
   const base64 = buffer.toString('base64');
-  return `data:image/png;base64,${base64}`;
+  const ext = path.extname(imagePath).toLowerCase().slice(1);
+  const format = ext === 'jpg' ? 'jpeg' : ext || 'png';
+  return `data:image/${format};base64,${base64}`;
 }
 
 /**
@@ -127,7 +129,6 @@ export async function removeWatermarkWithSeedream(
       path: imagePath,
       error: String(error),
     });
-    // Fallback: copy original file
-    fs.copyFileSync(imagePath, outputPath);
+    throw error;
   }
 }
