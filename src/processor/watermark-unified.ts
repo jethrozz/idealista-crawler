@@ -3,7 +3,9 @@ import path from 'path';
 import { logger } from '../utils/logger';
 import { WatermarkRegion, inpaintRegion, detectIdealistaWatermarks, cropToContentArea, initOpenCV } from './watermark';
 import { detectWatermarksWithGLM } from './watermark-glm';
-import { WatermarkConfig, validateConfig } from './watermark-config';
+import { removeWatermarkWithMeitu } from './watermark-meitu';
+import { removeWatermarkWithSeedream } from './watermark-seedream';
+import { WatermarkConfig, validateConfig, DEFAULT_FIXED_REGIONS } from './watermark-config';
 
 /**
  * Process watermark removal with unified strategy
@@ -39,6 +41,25 @@ export async function processWatermark(
       regions = config.fixedRegions || [];
       detectionSource = 'fixed';
       logger.info('Using fixed watermark regions', { regions });
+    } else if (config.detectionStrategy === 'meitu') {
+      // Meitu AI handles removal using pre-configured watermark URLs as masks
+      const watermarkUrls = config.meitu.watermarkUrls.split(',').map(url => url.trim());
+      await removeWatermarkWithMeitu(imagePath, outputPath, watermarkUrls, config.meitu);
+      logger.info('Meitu watermark removal complete', { outputPath });
+      return;
+    } else if (config.detectionStrategy === 'seedream') {
+      // 1. 先裁剪图片（去除上下黑边和文字描述区域）
+      const croppedPath = outputPath.replace('.png', '-cropped.png');
+      await cropToContentArea(imagePath, croppedPath);
+
+      // 2. 用 Seedream 对裁剪后的图片进行去水印
+      await removeWatermarkWithSeedream(croppedPath, outputPath, config.seedream);
+
+      // 3. 清理临时裁剪文件
+      fs.unlinkSync(croppedPath);
+
+      logger.info('Seedream watermark removal complete', { outputPath });
+      return;
     } else if (config.detectionStrategy === 'opencv') {
       regions = await detectIdealistaWatermarks(croppedPath);
       detectionSource = 'opencv';
