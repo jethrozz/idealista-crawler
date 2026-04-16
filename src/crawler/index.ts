@@ -3,8 +3,9 @@ import { Property } from '../types/property';
 import { initAppSession, cleanupAppSession, AppSession } from './app';
 import { crawlList, PropertyListItem } from './list';
 import { extractPropertyData } from './detail';
-import { processScreenshotsInFolder } from '../processor/watermark';
-import { exportToCsv } from '../exporter/csv';
+import { processFolderWithConfig } from '../processor/watermark-unified';
+import { getWatermarkConfig } from '../processor/watermark-config';
+import { exportToCsv, readCrawledTitles } from '../exporter/csv';
 import { logger } from '../utils/logger';
 import path from 'path';
 
@@ -22,11 +23,16 @@ export async function runCrawl(appConfig: AppConfig): Promise<CrawlResult> {
   const startTime = Date.now();
   const searchConfig = loadSearchConfig();
 
-  logger.info('Starting crawl', {
+  logger.info('开始爬取租房房源', {
     city: searchConfig.city,
     maxResults: searchConfig.maxResults,
     deviceType: appConfig.deviceType,
   });
+
+  // Read today's CSV to get already crawled titles
+  const timestamp = new Date().toISOString().split('T')[0];
+  const csvPath = path.join('./output/csv', `properties-${timestamp}.csv`);
+  const crawledTitles = readCrawledTitles(csvPath);
 
   const properties: Property[] = [];
   const failures: string[] = [];
@@ -37,29 +43,29 @@ export async function runCrawl(appConfig: AppConfig): Promise<CrawlResult> {
     // Initialize app session
     session = await initAppSession(appConfig);
 
-    // Crawl list
-    const listItems = await crawlList(session.agent, searchConfig);
+    // Crawl list with existing titles filter
+    const listItems = await crawlList(session.agent, searchConfig, crawledTitles);
 
     // Process each property
     for (const item of listItems) {
       try {
-        const property = await extractPropertyData(session.agent, item.index);
+        const property = await extractPropertyData(session.agent, item.previewTitle);
 
         // Process screenshots (remove watermark)
         if (property.screenshots.length > 0) {
           const folder = path.dirname(property.screenshots[0]);
-          await processScreenshotsInFolder(folder);
+          const watermarkConfig = getWatermarkConfig();
+          await processFolderWithConfig(folder, watermarkConfig);
         }
 
         properties.push(property);
-        logger.info('Property processed', {
+        logger.info('房源处理完成', {
           id: property.id,
           title: property.title,
           progress: `${properties.length}/${listItems.length}`,
         });
       } catch (error) {
-        logger.error('Failed to process property', {
-          index: item.index,
+        logger.error('房源处理失败', {
           title: item.previewTitle,
           error: String(error),
         });
@@ -67,13 +73,11 @@ export async function runCrawl(appConfig: AppConfig): Promise<CrawlResult> {
       }
     }
 
-    // Export to CSV
-    const timestamp = new Date().toISOString().split('T')[0];
-    const csvPath = path.join('./output/csv', `properties-${timestamp}.csv`);
+    // Export to CSV (append to existing file if it exists)
     await exportToCsv(properties, csvPath);
 
   } catch (error) {
-    logger.error('Crawl failed', { error: String(error) });
+    logger.error('爬取失败', { error: String(error) });
     throw error;
   } finally {
     if (session) {
@@ -90,10 +94,10 @@ export async function runCrawl(appConfig: AppConfig): Promise<CrawlResult> {
     duration,
   };
 
-  logger.info('Crawl completed', {
+  logger.info('爬取任务完成', {
     success: result.successCount,
     failures: result.failureCount,
-    duration: `${Math.round(duration / 1000)}s`,
+    duration: `${Math.round(duration / 1000)}秒`,
   });
 
   return result;

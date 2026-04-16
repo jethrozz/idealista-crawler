@@ -4,7 +4,6 @@ import { navigateToSearch, scrollForMoreResults } from './navigation';
 import { logger } from '../utils/logger';
 
 export interface PropertyListItem {
-  index: number;
   previewTitle: string;
 }
 
@@ -14,15 +13,25 @@ export interface PropertyListItem {
 export async function getPropertyListItems(
   agent: AndroidAgent
 ): Promise<PropertyListItem[]> {
-  logger.debug('Getting property list items');
+  logger.debug('获取房源列表项');
 
-  const items = await agent.aiQuery<PropertyListItem[]>(
-    '列出当前屏幕上可见的所有房源卡片，返回一个数组，每个元素包含 index（从0开始的索引）和 previewTitle（房源标题预览）'
-  );
+  try {
+    // Use aiQuery with simple return type - explicitly mention idealista rentals
+    const result = await agent.aiQuery<{ title: string }[]>(
+      '在当前界面找到所有可见租房房源卡片，租房的房源标题会带有(公寓、顶层公寓、复式公寓、单人公寓、阁楼字样)，返回每个房源的标题'
+    );
+    console.log("result", result);
+    const items = result.map((item) => ({
+      previewTitle: typeof item === 'string' ? item : (item.title || `房源`),
+    }));
 
-  logger.info('Found properties in list', { count: items.length });
-
-  return items;
+    logger.info('找到房源', { count: items.length, titles: items.map(i => i.previewTitle) });
+    return items;
+  } catch (error) {
+    logger.warn('获取房源列表失败', { error: String(error) });
+    // Return placeholder items if query fails
+    return [{ previewTitle: '第一个房源' }];
+  }
 }
 
 /**
@@ -30,9 +39,10 @@ export async function getPropertyListItems(
  */
 export async function crawlList(
   agent: AndroidAgent,
-  config: SearchConfig
+  config: SearchConfig,
+  existingTitles?: Set<string>
 ): Promise<PropertyListItem[]> {
-  logger.info('Starting list crawl', { maxResults: config.maxResults });
+  logger.info('开始爬取租房房源列表', { maxResults: config.maxResults });
 
   // Navigate to search results
   await navigateToSearch(agent, config);
@@ -42,34 +52,44 @@ export async function crawlList(
   let scrollAttempts = 0;
   const maxScrollAttempts = 10;
 
+  // Merge existing crawled titles with seen titles
+  if (existingTitles) {
+    for (const title of existingTitles) {
+      seenTitles.add(title);
+    }
+    logger.info('已加载已爬取房源', { count: existingTitles.size });
+  }
+
   while (allItems.length < config.maxResults && scrollAttempts < maxScrollAttempts) {
     // Get current visible items
     const currentItems = await getPropertyListItems(agent);
 
-    // Add new items (avoid duplicates by title)
+    // Add new items (avoid duplicates by title, skip already crawled)
+    let skippedCount = 0;
     for (const item of currentItems) {
       const titleKey = item.previewTitle.toLowerCase().trim();
       if (!seenTitles.has(titleKey)) {
         seenTitles.add(titleKey);
         allItems.push({
-          index: allItems.length, // Re-index
           previewTitle: item.previewTitle,
         });
 
         if (allItems.length >= config.maxResults) {
           break;
         }
+      } else {
+        skippedCount++;
       }
     }
 
-    logger.info('List crawl progress', { count: allItems.length, target: config.maxResults });
+    logger.info('列表爬取进度', { count: allItems.length, target: config.maxResults, skipped: skippedCount });
 
     // Check if we need to scroll more
     if (allItems.length < config.maxResults) {
       const hasMore = await scrollForMoreResults(agent);
 
       if (!hasMore) {
-        logger.info('No more results to load');
+        logger.info('没有更多房源');
         break;
       }
 
@@ -77,7 +97,7 @@ export async function crawlList(
     }
   }
 
-  logger.info('List crawl completed', { total: allItems.length });
+  logger.info('列表爬取完成', { total: allItems.length, type: '租房' });
 
   return allItems;
 }
