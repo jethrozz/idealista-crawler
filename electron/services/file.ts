@@ -3,7 +3,9 @@
 
 import { IpcMainInvokeEvent } from 'electron';
 
-export async function handleFileOpenCsvFolder(event: IpcMainInvokeEvent): Promise<{ success: boolean; error?: string }> {
+export async function handleFileOpenCsvFolder(
+  event: IpcMainInvokeEvent,
+  date: string
+): Promise<void> {
   // TODO: Implement in Task 8
-  return { success: false, error: 'Not implemented' };
 }

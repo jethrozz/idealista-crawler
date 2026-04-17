@@ -11,15 +11,13 @@ export async function handleAdbListDevices(event: IpcMainInvokeEvent): Promise<u
 export async function handleAdbConnect(
   event: IpcMainInvokeEvent,
   deviceId: string
-): Promise<{ success: boolean; error?: string }> {
+): Promise<boolean> {
   // TODO: Implement in Task 5
-  return { success: false, error: 'Not implemented' };
+  return false;
 }
 
 export async function handleAdbDisconnect(
-  event: IpcMainInvokeEvent,
-  deviceId: string
-): Promise<{ success: boolean; error?: string }> {
+  event: IpcMainInvokeEvent
+): Promise<void> {
   // TODO: Implement in Task 5
-  return { success: false, error: 'Not implemented' };
 }

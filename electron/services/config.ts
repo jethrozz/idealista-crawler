@@ -17,9 +17,8 @@ export async function handleConfigUpdate(
 }
 
 export async function handleConfigValidate(
-  event: IpcMainInvokeEvent,
-  config: unknown
-): Promise<{ valid: boolean; errors?: string[] }> {
+  event: IpcMainInvokeEvent
+): Promise<{ valid: boolean; errors: string[] }> {
   // TODO: Implement in Task 6
   return { valid: false, errors: ['Not implemented'] };
 }

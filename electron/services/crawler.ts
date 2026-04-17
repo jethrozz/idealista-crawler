@@ -5,18 +5,17 @@ import { IpcMainInvokeEvent } from 'electron';
 
 export async function handleCrawlerStart(
   event: IpcMainInvokeEvent,
-  options: unknown
-): Promise<{ success: boolean; error?: string }> {
+  deviceId: string,
+  config: unknown
+): Promise<void> {
   // TODO: Implement in Task 7
-  return { success: false, error: 'Not implemented' };
 }
 
-export async function handleCrawlerStop(event: IpcMainInvokeEvent): Promise<{ success: boolean; error?: string }> {
+export async function handleCrawlerStop(event: IpcMainInvokeEvent): Promise<void> {
   // TODO: Implement in Task 7
-  return { success: false, error: 'Not implemented' };
 }
 
-export async function handleCrawlerGetStatus(event: IpcMainInvokeEvent): Promise<unknown> {
+export async function handleCrawlerGetStatus(event: IpcMainInvokeEvent): Promise<{ state: string; progress: number; message: string }> {
   // TODO: Implement in Task 7
-  return { status: 'idle' };
+  return { state: 'idle', progress: 0, message: '' };
 }
