@@ -22,32 +22,111 @@ interface FullConfig {
   };
 }
 
-const CONFIG_PATH = path.join(process.cwd(), 'config', 'search.config.json');
-const ENV_PATH = path.join(process.cwd(), '.env');
+// Use path relative to this module instead of process.cwd()
+// This ensures paths work correctly regardless of where the app is launched from
+const ELECTRON_ROOT = path.resolve(__dirname, '..', '..');
+const CONFIG_PATH = path.join(ELECTRON_ROOT, 'config', 'search.config.json');
+const ENV_PATH = path.join(ELECTRON_ROOT, '.env');
 
-export async function handleConfigGet(event?: IpcMainInvokeEvent): Promise<FullConfig> {
-  // 读取 search.config.json
-  const searchConfigRaw = fs.readFileSync(CONFIG_PATH, 'utf-8');
-  const searchConfig = JSON.parse(searchConfigRaw);
+/**
+ * Deep merge helper for nested objects
+ */
+function deepMerge<T>(target: T, source: Partial<T>): T {
+  const result = { ...target };
+  for (const key in source) {
+    if (source[key] !== undefined) {
+      if (
+        typeof source[key] === 'object' &&
+        source[key] !== null &&
+        !Array.isArray(source[key])
+      ) {
+        result[key] = deepMerge(result[key], source[key] as any);
+      } else {
+        result[key] = source[key] as any;
+      }
+    }
+  }
+  return result;
+}
 
-  // 读取 .env
-  const envRaw = fs.readFileSync(ENV_PATH, 'utf-8');
+/**
+ * Atomic file write: write to temp file first, then rename
+ * This prevents data corruption if the write is interrupted
+ */
+function atomicWriteFile(filePath: string, content: string): void {
+  const tempPath = filePath + '.tmp';
+  fs.writeFileSync(tempPath, content, 'utf-8');
+  fs.renameSync(tempPath, filePath);
+}
+
+/**
+ * Safely read and parse JSON file
+ */
+function safeReadJsonFile(filePath: string): Record<string, unknown> | null {
+  try {
+    if (!fs.existsSync(filePath)) {
+      return null;
+    }
+    const raw = fs.readFileSync(filePath, 'utf-8');
+    try {
+      return JSON.parse(raw);
+    } catch (parseError) {
+      throw new Error(`Failed to parse JSON from ${filePath}: ${parseError instanceof Error ? parseError.message : String(parseError)}`);
+    }
+  } catch (error) {
+    if (error instanceof Error && error.message.startsWith('Failed to parse JSON')) {
+      throw error;
+    }
+    throw new Error(`Failed to read file ${filePath}: ${error instanceof Error ? error.message : String(error)}`);
+  }
+}
+
+/**
+ * Safely read file content
+ */
+function safeReadFile(filePath: string): string | null {
+  try {
+    if (!fs.existsSync(filePath)) {
+      return null;
+    }
+    return fs.readFileSync(filePath, 'utf-8');
+  } catch (error) {
+    throw new Error(`Failed to read file ${filePath}: ${error instanceof Error ? error.message : String(error)}`);
+  }
+}
+
+/**
+ * Parse .env file content into key-value object
+ */
+function parseEnvContent(content: string): Record<string, string> {
   const env: Record<string, string> = {};
-
-  for (const line of envRaw.split('\n')) {
+  for (const line of content.split('\n')) {
     if (!line.trim() || line.startsWith('#')) continue;
     const [key, ...valueParts] = line.split('=');
     env[key.trim()] = valueParts.join('=').trim().replace(/^"|"$/g, '');
   }
+  return env;
+}
+
+export async function handleConfigGet(event?: IpcMainInvokeEvent): Promise<FullConfig> {
+  // Read search.config.json with error handling
+  const searchConfig = safeReadJsonFile(CONFIG_PATH) || {};
+
+  // Read .env with error handling
+  const envRaw = safeReadFile(ENV_PATH);
+  const env: Record<string, string> = envRaw ? parseEnvContent(envRaw) : {};
+
+  // Get watermarkStrategy from config or default to 'seedream'
+  const watermarkStrategy = (searchConfig.watermarkStrategy as FullConfig['watermarkStrategy']) || 'seedream';
 
   return {
-    city: searchConfig.city || 'Milano',
-    maxResults: searchConfig.maxResults || 10,
+    city: (searchConfig.city as string) || 'Milano',
+    maxResults: (searchConfig.maxResults as number) || 10,
     filters: {
-      areaMin: searchConfig.filters?.areaMin,
-      roomsMin: searchConfig.filters?.roomsMin,
+      areaMin: (searchConfig.filters as Record<string, unknown>)?.areaMin as number | undefined,
+      roomsMin: (searchConfig.filters as Record<string, unknown>)?.roomsMin as number | undefined,
     },
-    watermarkStrategy: 'seedream', // 默认值
+    watermarkStrategy,
     seedream: {
       apiKey: env.DOUBAO_API_KEY || '',
       endpointId: env.DOUBAO_ENDPOINT_ID || '',
@@ -62,22 +141,30 @@ export async function handleConfigGet(event?: IpcMainInvokeEvent): Promise<FullC
 
 export async function handleConfigUpdate(event: IpcMainInvokeEvent, partial: Partial<FullConfig>): Promise<void> {
   const currentConfig = await handleConfigGet();
-  const newConfig = { ...currentConfig, ...partial };
+  // Use deep merge to properly handle nested objects
+  const newConfig = deepMerge(currentConfig, partial);
 
-  // 更新 search.config.json
+  // Update search.config.json with atomic write
   const searchConfig = {
     city: newConfig.city,
     maxResults: newConfig.maxResults,
     filters: newConfig.filters,
+    watermarkStrategy: newConfig.watermarkStrategy,
     propertyType: 'rent',
   };
 
-  fs.writeFileSync(CONFIG_PATH, JSON.stringify(searchConfig, null, 2));
+  try {
+    // Ensure config directory exists
+    const configDir = path.dirname(CONFIG_PATH);
+    if (!fs.existsSync(configDir)) {
+      fs.mkdirSync(configDir, { recursive: true });
+    }
+    atomicWriteFile(CONFIG_PATH, JSON.stringify(searchConfig, null, 2));
+  } catch (error) {
+    throw new Error(`Failed to update config file: ${error instanceof Error ? error.message : String(error)}`);
+  }
 
-  // 更新 .env（如果 API keys 有变化）
-  const envRaw = fs.readFileSync(ENV_PATH, 'utf-8');
-  let envLines = envRaw.split('\n');
-
+  // Update .env if API keys have changed
   const updates: Record<string, string> = {};
 
   if (partial.seedream?.apiKey !== undefined) {
@@ -93,28 +180,48 @@ export async function handleConfigUpdate(event: IpcMainInvokeEvent, partial: Par
     updates.MEITU_API_SECRET = partial.meitu.apiSecret;
   }
 
-  envLines = envLines.map(line => {
-    if (!line.trim() || line.startsWith('#')) return line;
-    const [key] = line.split('=');
-    const trimmedKey = key.trim();
-    if (updates[trimmedKey] !== undefined) {
-      return `${trimmedKey}=${updates[trimmedKey]}`;
-    }
-    return line;
-  });
-
-  // 添加新的环境变量（如果不存在）
-  for (const [key, value] of Object.entries(updates)) {
-    if (!envLines.some(l => l.startsWith(`${key}=`))) {
-      envLines.push(`${key}=${value}`);
-    }
+  if (Object.keys(updates).length === 0) {
+    return; // No env updates needed
   }
 
-  fs.writeFileSync(ENV_PATH, envLines.join('\n'));
+  try {
+    const envRaw = safeReadFile(ENV_PATH) || '';
+    let envLines = envRaw.split('\n');
+
+    envLines = envLines.map(line => {
+      if (!line.trim() || line.startsWith('#')) return line;
+      const [key] = line.split('=');
+      const trimmedKey = key.trim();
+      if (updates[trimmedKey] !== undefined) {
+        return `${trimmedKey}=${updates[trimmedKey]}`;
+      }
+      return line;
+    });
+
+    // Add new environment variables if they don't exist
+    for (const [key, value] of Object.entries(updates)) {
+      if (!envLines.some(l => l.startsWith(`${key}=`))) {
+        envLines.push(`${key}=${value}`);
+      }
+    }
+
+    atomicWriteFile(ENV_PATH, envLines.join('\n'));
+  } catch (error) {
+    throw new Error(`Failed to update .env file: ${error instanceof Error ? error.message : String(error)}`);
+  }
 }
 
 export async function handleConfigValidate(event?: IpcMainInvokeEvent): Promise<{ valid: boolean; errors: string[] }> {
-  const config = await handleConfigGet();
+  let config: FullConfig;
+  try {
+    config = await handleConfigGet();
+  } catch (error) {
+    return {
+      valid: false,
+      errors: [`Failed to load config: ${error instanceof Error ? error.message : String(error)}`],
+    };
+  }
+
   const errors: string[] = [];
 
   if (!config.city) {
