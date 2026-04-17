@@ -11,6 +11,16 @@ interface TaskStatus {
   message: string;
 }
 
+/**
+ * Configuration for crawler start.
+ * Note: Currently unused but reserved for future extension (e.g., passing search params to runCrawl).
+ */
+interface CrawlerStartConfig {
+  city: string;
+  maxResults: number;
+  watermarkStrategy: string;
+}
+
 let currentStatus: TaskStatus = { state: 'idle', progress: 0, message: '就绪' };
 let mainWindow: BrowserWindow | null = null;
 let isRunning = false;
@@ -49,7 +59,8 @@ function sendLog(level: 'info' | 'warn' | 'error' | 'debug', message: string): v
 export async function handleCrawlerStart(
   event: IpcMainInvokeEvent,
   deviceId: string,
-  config: { city: string; maxResults: number; watermarkStrategy: string }
+  // eslint-disable-next-line @typescript-eslint/no-unused-vars
+  config: CrawlerStartConfig
 ): Promise<void> {
   if (isRunning) {
     throw new Error('任务已在运行中');
@@ -105,9 +116,9 @@ export async function handleCrawlerStart(
       progress: 0,
       message: `失败: ${errorMessage}`,
     });
+  } finally {
+    isRunning = false;
   }
-
-  isRunning = false;
 }
 
 export async function handleCrawlerStop(_event: IpcMainInvokeEvent): Promise<void> {
