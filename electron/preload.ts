@@ -68,13 +68,19 @@ contextBridge.exposeInMainWorld('electron', {
     stop: () => ipcRenderer.invoke('crawler:stop') as Promise<void>,
     getStatus: () => ipcRenderer.invoke('crawler:getStatus') as Promise<TaskStatus>,
     onProgress: (callback: (progress: ProgressInfo) => void) => {
-      ipcRenderer.on('crawler:progress', (_event, progress) => callback(progress));
+      const handler = (_event: Electron.IpcRendererEvent, progress: ProgressInfo) => callback(progress);
+      ipcRenderer.on('crawler:progress', handler);
+      return () => ipcRenderer.removeListener('crawler:progress', handler);
     },
     onLog: (callback: (log: LogEntry) => void) => {
-      ipcRenderer.on('crawler:log', (_event, log) => callback(log));
+      const handler = (_event: Electron.IpcRendererEvent, log: LogEntry) => callback(log);
+      ipcRenderer.on('crawler:log', handler);
+      return () => ipcRenderer.removeListener('crawler:log', handler);
     },
     onStatusChange: (callback: (status: TaskStatus) => void) => {
-      ipcRenderer.on('crawler:status', (_event, status) => callback(status));
+      const handler = (_event: Electron.IpcRendererEvent, status: TaskStatus) => callback(status);
+      ipcRenderer.on('crawler:status', handler);
+      return () => ipcRenderer.removeListener('crawler:status', handler);
     },
   },
 
