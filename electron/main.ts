@@ -2,6 +2,7 @@
 import { app, BrowserWindow } from 'electron';
 import path from 'path';
 import { registerIpcHandlers } from './ipc-handlers';
+import { setMainWindow } from './services/crawler';
 
 let mainWindow: BrowserWindow | null = null;
 
@@ -19,6 +20,9 @@ function createWindow(): void {
     title: 'Idealista Crawler',
     show: false,
   });
+
+  // Set main window reference for crawler service
+  setMainWindow(mainWindow);
 
   // 开发模式加载 localhost，生产模式加载打包文件
   if (process.env.NODE_ENV === 'development') {
