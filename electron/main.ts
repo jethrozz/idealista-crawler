@@ -1,5 +1,5 @@
 // electron/main.ts
-import { app, BrowserWindow, ipcMain } from 'electron';
+import { app, BrowserWindow } from 'electron';
 import path from 'path';
 
 let mainWindow: BrowserWindow | null = null;
@@ -21,10 +21,14 @@ function createWindow(): void {
 
   // 开发模式加载 localhost，生产模式加载打包文件
   if (process.env.NODE_ENV === 'development') {
-    mainWindow.loadURL('http://localhost:3000');
+    mainWindow.loadURL('http://localhost:3000').catch((error) => {
+      console.error('Failed to load development URL:', error);
+    });
     mainWindow.webContents.openDevTools();
   } else {
-    mainWindow.loadFile(path.join(__dirname, '../ui/dist/index.html'));
+    mainWindow.loadFile(path.join(__dirname, '../ui/dist/index.html')).catch((error) => {
+      console.error('Failed to load production file:', error);
+    });
   }
 
   mainWindow.once('ready-to-show', () => {
