@@ -1,12 +1,16 @@
 // electron/services/adb.ts
-import { execSync } from 'child_process';
+import { spawn } from 'child_process';
 import path from 'path';
+import fs from 'fs';
 import { IpcMainInvokeEvent } from 'electron';
 
 let adbPath: string;
 let connectedDevice: string | null = null;
 
-// 初始化 ADB 路径（根据平台选择内置 ADB）
+// Device ID validation pattern: alphanumeric, emulator-XXXX, or IP:PORT format
+const DEVICE_ID_PATTERN = /^(emulator-\d{4}|[\w.-]+:\d{1,5}|[\w.-]+)$/;
+
+// Initialize ADB path with binary validation
 function initAdbPath(): void {
   const platform = process.platform;
   const resourcesPath = process.resourcesPath || path.join(__dirname, '../resources');
@@ -16,12 +20,55 @@ function initAdbPath(): void {
   } else if (platform === 'win32') {
     adbPath = path.join(resourcesPath, 'adb', 'win', 'adb.exe');
   } else {
-    // Linux 或使用系统 ADB
+    // Linux or use system ADB
     adbPath = 'adb';
+  }
+
+  // Validate ADB binary exists (skip for system ADB which uses PATH)
+  if (adbPath !== 'adb' && !fs.existsSync(adbPath)) {
+    console.error(`ADB binary not found at: ${adbPath}`);
   }
 }
 
-// 在模块加载时初始化
+// Validate device ID format
+function validateDeviceId(deviceId: string): boolean {
+  return DEVICE_ID_PATTERN.test(deviceId);
+}
+
+// Run ADB command using spawn with array arguments to avoid command injection
+function runAdbCommand(args: string[]): Promise<string> {
+  return new Promise((resolve, reject) => {
+    const proc = spawn(adbPath, args, { timeout: 10000 });
+    let stdout = '';
+    let stderr = '';
+
+    proc.stdout.on('data', (data) => {
+      stdout += data;
+    });
+
+    proc.stderr.on('data', (data) => {
+      stderr += data;
+    });
+
+    proc.on('close', (code) => {
+      if (code === 0) {
+        resolve(stdout);
+      } else {
+        const error = new Error(`ADB command failed: ${stderr || `exit code ${code}`}`);
+        (error as any).cause = { code, stderr, stdout };
+        reject(error);
+      }
+    });
+
+    proc.on('error', (err) => {
+      const error = new Error(`ADB process error: ${err.message}`);
+      (error as any).cause = err;
+      reject(error);
+    });
+  });
+}
+
+// Initialize on module load
 initAdbPath();
 
 interface DeviceInfo {
@@ -31,17 +78,9 @@ interface DeviceInfo {
   status: 'connected' | 'offline';
 }
 
-function runAdbCommand(args: string): string {
-  try {
-    return execSync(`"${adbPath}" ${args}`, { encoding: 'utf-8', timeout: 10000 });
-  } catch (error) {
-    throw new Error(`ADB command failed: ${error}`);
-  }
-}
-
 export async function handleAdbListDevices(_event: IpcMainInvokeEvent): Promise<DeviceInfo[]> {
-  const output = runAdbCommand('devices -l');
-  const lines = output.split('\n').slice(1); // 跳过 "List of devices attached"
+  const output = await runAdbCommand(['devices', '-l']);
+  const lines = output.split('\n').slice(1); // Skip "List of devices attached"
 
   const devices: DeviceInfo[] = [];
 
@@ -52,17 +91,23 @@ export async function handleAdbListDevices(_event: IpcMainInvokeEvent): Promise<
     const id = parts[0];
     const status = parts[1] === 'device' ? 'connected' : 'offline';
 
-    // 判断是模拟器还是真机
+    // Validate device ID
+    if (!validateDeviceId(id)) {
+      console.warn(`Invalid device ID format: ${id}`);
+      continue;
+    }
+
+    // Determine if emulator or real device
     const isEmulator = id.startsWith('emulator-');
 
-    // 获取设备名称
+    // Get device name
     let name = id;
     if (isEmulator) {
       name = `Emulator ${id.split('-')[1]}`;
     } else {
-      // 尝试获取设备型号
+      // Try to get device model
       try {
-        const modelOutput = runAdbCommand(`-s ${id} shell getprop ro.product.model`);
+        const modelOutput = await runAdbCommand(['-s', id, 'shell', 'getprop', 'ro.product.model']);
         name = modelOutput.trim() || id;
       } catch {
         name = id;
@@ -84,8 +129,13 @@ export async function handleAdbConnect(
   _event: IpcMainInvokeEvent,
   deviceId: string
 ): Promise<boolean> {
+  // Validate device ID format before using in commands
+  if (!validateDeviceId(deviceId)) {
+    throw new Error(`Invalid device ID format: ${deviceId}`);
+  }
+
   try {
-    // 检查设备状态
+    // Check device status
     const devices = await handleAdbListDevices(_event);
     const device = devices.find(d => d.id === deviceId);
 
