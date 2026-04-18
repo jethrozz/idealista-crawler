@@ -1,7 +1,7 @@
 // electron/services/config.ts
 import fs from 'fs';
 import path from 'path';
-import { IpcMainInvokeEvent } from 'electron';
+import { app, IpcMainInvokeEvent } from 'electron';
 
 interface FullConfig {
   city: string;
@@ -22,11 +22,23 @@ interface FullConfig {
   };
 }
 
-// Use path relative to this module instead of process.cwd()
-// This ensures paths work correctly regardless of where the app is launched from
-const ELECTRON_ROOT = path.resolve(__dirname, '..', '..');
-const CONFIG_PATH = path.join(ELECTRON_ROOT, 'config', 'search.config.json');
-const ENV_PATH = path.join(ELECTRON_ROOT, '.env');
+/**
+ * Get the project root directory
+ * In development: __dirname is dist/electron/electron/services/, need to go up 4 levels
+ * In production: use app.getAppPath()
+ */
+function getProjectRoot(): string {
+  if (!app.isPackaged) {
+    // Development mode
+    return path.resolve(__dirname, '..', '..', '..', '..');
+  }
+  // Production mode
+  return app.getAppPath();
+}
+
+const PROJECT_ROOT = getProjectRoot();
+const CONFIG_PATH = path.join(PROJECT_ROOT, 'config', 'search.config.json');
+const ENV_PATH = path.join(PROJECT_ROOT, '.env');
 
 /**
  * Deep merge helper for nested objects
