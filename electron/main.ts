@@ -31,7 +31,7 @@ function createWindow(): void {
     });
     mainWindow.webContents.openDevTools();
   } else {
-    mainWindow.loadFile(path.join(__dirname, '../ui/dist/index.html')).catch((error) => {
+    mainWindow.loadFile(path.join(__dirname, '../../../ui/dist/index.html')).catch((error) => {
       console.error('Failed to load production file:', error);
     });
   }

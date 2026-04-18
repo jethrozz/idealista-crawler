@@ -12,5 +12,5 @@
     "declaration": false
   },
   "include": ["./**/*.ts", "../src/**/*.ts"],
-  "exclude": ["node_modules", "../node_modules", "../tests"]
+  "exclude": ["node_modules", "../node_modules", "../tests", "../src/**/*.js"]
 }

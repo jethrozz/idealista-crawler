@@ -15,18 +15,23 @@ function initAdbPath(): void {
   const platform = process.platform;
   const resourcesPath = process.resourcesPath || path.join(__dirname, '../resources');
 
+  let candidatePath: string;
+
   if (platform === 'darwin') {
-    adbPath = path.join(resourcesPath, 'adb', 'mac', 'adb');
+    candidatePath = path.join(resourcesPath, 'adb', 'mac', 'adb');
   } else if (platform === 'win32') {
-    adbPath = path.join(resourcesPath, 'adb', 'win', 'adb.exe');
+    candidatePath = path.join(resourcesPath, 'adb', 'win', 'adb.exe');
   } else {
-    // Linux or use system ADB
-    adbPath = 'adb';
+    // Linux - use system ADB
+    candidatePath = 'adb';
   }
 
-  // Validate ADB binary exists (skip for system ADB which uses PATH)
-  if (adbPath !== 'adb' && !fs.existsSync(adbPath)) {
-    console.error(`ADB binary not found at: ${adbPath}`);
+  // Use bundled ADB if exists, otherwise fallback to system ADB from PATH
+  if (candidatePath !== 'adb' && fs.existsSync(candidatePath)) {
+    adbPath = candidatePath;
+  } else {
+    adbPath = 'adb'; // Use system ADB
+    console.log('Using system ADB from PATH');
   }
 }
 
