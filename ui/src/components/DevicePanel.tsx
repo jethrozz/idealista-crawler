@@ -3,7 +3,7 @@ import React from 'react';
 import { useDevices } from '../hooks/useDevices';
 
 function DevicePanel() {
-  const { devices, connectedDevice, loading, error, refreshDevices, connectDevice } = useDevices();
+  const { devices, connectedDevice, loading, error, refreshDevices, connectDevice, disconnect } = useDevices();
 
   const emulators = devices.filter(d => d.type === 'emulator');
   const realDevices = devices.filter(d => d.type === 'device');
@@ -31,18 +31,33 @@ function DevicePanel() {
           {emulators.map(device => (
             <div
               key={device.id}
-              onClick={() => device.status === 'connected' && connectDevice(device.id)}
-              className={`p-2 mb-1 rounded text-xs cursor-pointer ${
+              className={`p-2 mb-1 rounded text-xs flex items-center justify-between ${
                 connectedDevice === device.id
-                  ? 'bg-blue-100 text-blue-700 border border-blue-300'
-                  : device.status === 'connected'
-                    ? 'bg-gray-50 hover:bg-gray-100'
-                    : 'bg-gray-50 text-gray-400'
+                  ? 'bg-blue-100 border border-blue-300'
+                  : 'bg-gray-50'
               }`}
             >
-              <span className="mr-2">📱</span>
-              {device.name}
-              {device.status === 'offline' && <span className="text-red-400 ml-1">(离线)</span>}
+              <div className={`${device.status === 'offline' ? 'text-gray-400' : 'text-gray-700'}`}>
+                <span className="mr-2">📱</span>
+                {device.name}
+                {device.status === 'offline' && <span className="text-red-400 ml-1">(离线)</span>}
+              </div>
+              {connectedDevice === device.id ? (
+                <button
+                  onClick={() => disconnect()}
+                  className="text-xs text-red-500 hover:text-red-700"
+                >
+                  断开
+                </button>
+              ) : device.status === 'connected' && (
+                <button
+                  onClick={() => connectDevice(device.id)}
+                  disabled={loading}
+                  className="text-xs text-blue-500 hover:text-blue-700 disabled:opacity-50"
+                >
+                  连接
+                </button>
+              )}
             </div>
           ))}
         </div>
@@ -54,18 +69,33 @@ function DevicePanel() {
           {realDevices.map(device => (
             <div
               key={device.id}
-              onClick={() => device.status === 'connected' && connectDevice(device.id)}
-              className={`p-2 mb-1 rounded text-xs cursor-pointer ${
+              className={`p-2 mb-1 rounded text-xs flex items-center justify-between ${
                 connectedDevice === device.id
-                  ? 'bg-blue-100 text-blue-700 border border-blue-300'
-                  : device.status === 'connected'
-                    ? 'bg-gray-50 hover:bg-gray-100'
-                    : 'bg-gray-50 text-gray-400'
+                  ? 'bg-blue-100 border border-blue-300'
+                  : 'bg-gray-50'
               }`}
             >
-              <span className="mr-2">📱</span>
-              {device.name}
-              {device.status === 'offline' && <span className="text-red-400 ml-1">(离线)</span>}
+              <div className={`${device.status === 'offline' ? 'text-gray-400' : 'text-gray-700'}`}>
+                <span className="mr-2">📱</span>
+                {device.name}
+                {device.status === 'offline' && <span className="text-red-400 ml-1">(离线)</span>}
+              </div>
+              {connectedDevice === device.id ? (
+                <button
+                  onClick={() => disconnect()}
+                  className="text-xs text-red-500 hover:text-red-700"
+                >
+                  断开
+                </button>
+              ) : device.status === 'connected' && (
+                <button
+                  onClick={() => connectDevice(device.id)}
+                  disabled={loading}
+                  className="text-xs text-blue-500 hover:text-blue-700 disabled:opacity-50"
+                >
+                  连接
+                </button>
+              )}
             </div>
           ))}
         </div>
