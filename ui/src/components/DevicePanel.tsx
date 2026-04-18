@@ -1,6 +1,6 @@
 // ui/src/components/DevicePanel.tsx
 import React from 'react';
-import { useDevices } from '../hooks/useDevices';
+import { useDevices } from '../contexts/DeviceContext';
 
 function DevicePanel() {
   const { devices, connectedDevice, loading, error, refreshDevices, connectDevice, disconnect } = useDevices();

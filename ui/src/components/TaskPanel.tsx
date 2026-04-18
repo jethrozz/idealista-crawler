@@ -1,13 +1,13 @@
 // ui/src/components/TaskPanel.tsx
 import React from 'react';
 import { useTask } from '../hooks/useTask';
-import { useDevices } from '../hooks/useDevices';
+import { useDevices } from '../contexts/DeviceContext';
 import { useConfig } from '../hooks/useConfig';
 
 function TaskPanel() {
   const { status, progress, startTask, stopTask } = useTask();
   const { connectedDevice } = useDevices();
-  const { config } = useConfig();
+  const { config, loading, error } = useConfig();
 
   const handleStart = async () => {
     if (!connectedDevice || !config) return;
@@ -57,7 +57,16 @@ function TaskPanel() {
   };
 
   const isRunning = status.state === 'running' || status.state === 'connecting';
-  const canStart = !isRunning && connectedDevice && config;
+  const canStart = !isRunning && connectedDevice && config && !loading;
+
+  // Debug: show why button is disabled
+  const getDisabledReason = () => {
+    if (isRunning) return '任务运行中';
+    if (!connectedDevice) return '请先连接设备';
+    if (loading) return '加载配置中...';
+    if (!config) return '配置未加载';
+    return null;
+  };
 
   return (
     <div className="p-4 bg-white rounded-lg shadow-sm mb-4">
@@ -141,6 +150,24 @@ function TaskPanel() {
       {!connectedDevice && (
         <div className="mt-3 text-xs text-yellow-600 bg-yellow-50 rounded p-2">
           请先连接设备
+        </div>
+      )}
+
+      {loading && (
+        <div className="mt-3 text-xs text-blue-600 bg-blue-50 rounded p-2">
+          加载配置中...
+        </div>
+      )}
+
+      {error && (
+        <div className="mt-3 text-xs text-red-600 bg-red-50 rounded p-2">
+          配置加载错误: {error}
+        </div>
+      )}
+
+      {!config && !loading && !error && (
+        <div className="mt-3 text-xs text-orange-600 bg-orange-50 rounded p-2">
+          配置未加载
         </div>
       )}
 

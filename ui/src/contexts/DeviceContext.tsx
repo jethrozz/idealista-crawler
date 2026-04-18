@@ -1,5 +1,5 @@
-// ui/src/hooks/useDevices.ts
-import { useState, useEffect, useCallback } from 'react';
+// ui/src/contexts/DeviceContext.tsx
+import React, { createContext, useContext, useState, useEffect, useCallback, ReactNode } from 'react';
 import { api } from '../ipc';
 
 interface DeviceInfo {
@@ -9,7 +9,19 @@ interface DeviceInfo {
   status: 'connected' | 'offline';
 }
 
-export function useDevices() {
+interface DeviceContextType {
+  devices: DeviceInfo[];
+  connectedDevice: string | null;
+  loading: boolean;
+  error: string | null;
+  refreshDevices: () => Promise<void>;
+  connectDevice: (deviceId: string) => Promise<void>;
+  disconnect: () => Promise<void>;
+}
+
+const DeviceContext = createContext<DeviceContextType | null>(null);
+
+export function DeviceProvider({ children }: { children: ReactNode }) {
   const [devices, setDevices] = useState<DeviceInfo[]>([]);
   const [connectedDevice, setConnectedDevice] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
@@ -45,18 +57,29 @@ export function useDevices() {
     setConnectedDevice(null);
   }, []);
 
-  // 初始化时获取设备列表
   useEffect(() => {
     refreshDevices();
   }, [refreshDevices]);
 
-  return {
-    devices,
-    connectedDevice,
-    loading,
-    error,
-    refreshDevices,
-    connectDevice,
-    disconnect,
-  };
+  return (
+    <DeviceContext.Provider value={{
+      devices,
+      connectedDevice,
+      loading,
+      error,
+      refreshDevices,
+      connectDevice,
+      disconnect,
+    }}>
+      {children}
+    </DeviceContext.Provider>
+  );
+}
+
+export function useDevices() {
+  const context = useContext(DeviceContext);
+  if (!context) {
+    throw new Error('useDevices must be used within DeviceProvider');
+  }
+  return context;
 }
