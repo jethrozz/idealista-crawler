@@ -6,8 +6,10 @@ import { extractPropertyData } from './detail';
 import { processFolderWithConfig } from '../processor/watermark-unified';
 import { getWatermarkConfig } from '../processor/watermark-config';
 import { exportToCsv, readCrawledTitles } from '../exporter/csv';
+import { uploadFolder } from '../storage';
 import { logger } from '../utils/logger';
 import path from 'path';
+import fs from 'fs';
 
 export interface CrawlResult {
   properties: Property[];
@@ -56,6 +58,23 @@ export async function runCrawl(appConfig: AppConfig): Promise<CrawlResult> {
           const folder = path.dirname(property.screenshots[0]);
           const watermarkConfig = getWatermarkConfig();
           await processFolderWithConfig(folder, watermarkConfig);
+
+          // Upload to Qiniu cloud storage
+          const uploadedUrls = await uploadFolder(folder);
+
+          // Update screenshots with cloud URLs (fallback to local on failure)
+          property.screenshots = uploadedUrls;
+
+          // Check if all uploads succeeded
+          const allUploaded = uploadedUrls.every(url => url.startsWith('http'));
+
+          if (allUploaded) {
+            // Delete local folder on success
+            fs.rmSync(folder, { recursive: true, force: true });
+            logger.info('图片上传完成，已清理本地文件', { folder });
+          } else {
+            logger.warn('部分图片上传失败，保留本地文件', { folder });
+          }
         }
 
         properties.push(property);
