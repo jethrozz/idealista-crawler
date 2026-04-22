@@ -1,0 +1,1 @@
+export { uploadImage, uploadFolder } from './qiniu';
