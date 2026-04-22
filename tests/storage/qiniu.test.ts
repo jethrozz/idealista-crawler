@@ -16,33 +16,47 @@ vi.mock('qiniu', () => {
     auth: {
       digest: {
         Mac: class MockMac {
-          uploadToken(bucket: string, key: string) {
-            return 'mock-token';
+          accessKey: string;
+          secretKey: string;
+          constructor(accessKey: string, secretKey: string) {
+            this.accessKey = accessKey;
+            this.secretKey = secretKey;
           }
         },
       },
     },
-    form: {
+    rs: {
+      PutPolicy: class MockPutPolicy {
+        options: object;
+        constructor(options: object) {
+          this.options = options;
+        }
+        uploadToken(mac: object) {
+          return 'mock-token';
+        }
+      },
+    },
+    form_up: {
       FormUploader: class MockFormUploader {
         putFile(
           token: string,
           key: string,
           filePath: string,
           options: object,
-          callback: (err: Error | null, result: object) => void
+          callback: (err: Error | undefined, result: object) => void
         ) {
           // Access mock state from closure
           const state = mockState;
           state.callCount++;
 
           if (state.shouldFail && state.callCount < state.failUntilAttempt) {
-            callback(new Error('Mock upload error'), null);
+            callback(new Error('Mock upload error'), undefined);
           } else if (state.shouldFail && state.failUntilAttempt === -1) {
             // Always fail mode
-            callback(new Error('Mock upload error'), null);
+            callback(new Error('Mock upload error'), undefined);
           } else {
             // Simulate success
-            callback(null, { key });
+            callback(undefined, { key });
           }
         }
       },

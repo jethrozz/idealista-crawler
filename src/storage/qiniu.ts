@@ -20,7 +20,8 @@ function generateUploadToken(config: ReturnType<typeof loadQiniuConfig>, key: st
     scope: `${config.bucket}:${key}`,
     deadline: Math.floor(Date.now() / 1000) + 3600, // 1 hour
   };
-  return mac.uploadToken(options);
+  const putPolicy = new qiniu.rs.PutPolicy(options);
+  return putPolicy.uploadToken(mac);
 }
 
 /**
@@ -47,7 +48,8 @@ export async function uploadImage(
   for (let attempt = 1; attempt <= MAX_RETRIES; attempt++) {
     try {
       const token = generateUploadToken(config, actualKey);
-      const uploader = new qiniu.form.FormUploader();
+      // @ts-ignore - qiniu SDK types are incomplete
+      const uploader = new qiniu.form_up.FormUploader();
 
       await new Promise<void>((resolve, reject) => {
         uploader.putFile(
@@ -55,7 +57,7 @@ export async function uploadImage(
           actualKey,
           imagePath,
           null,
-          (err, result) => {
+          (err: Error | undefined, result: any) => {
             if (err) {
               reject(err);
             } else {
