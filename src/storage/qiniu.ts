@@ -33,6 +33,12 @@ export async function uploadImage(
   imagePath: string,
   key?: string
 ): Promise<string | null> {
+  // Check if file exists before attempting upload
+  if (!fs.existsSync(imagePath)) {
+    logger.warn('文件不存在，跳过上传', { path: imagePath });
+    return null;
+  }
+
   const config = loadQiniuConfig();
 
   // Generate key if not provided

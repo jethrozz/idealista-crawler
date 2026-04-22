@@ -78,25 +78,22 @@ describe('uploadImage', () => {
     const testFile = path.join(__dirname, 'test-image.png');
     fs.writeFileSync(testFile, 'fake image content');
 
-    const result = await uploadImage(testFile, 'idealista/test-id/01.png');
+    try {
+      const result = await uploadImage(testFile, 'idealista/test-id/01.png');
 
-    expect(result).toBe('https://test.example.com/idealista/test-id/01.png');
-
-    // Cleanup
-    fs.unlinkSync(testFile);
+      expect(result).toBe('https://test.example.com/idealista/test-id/01.png');
+    } finally {
+      // Cleanup
+      fs.unlinkSync(testFile);
+    }
   });
 
-  it('should return null on upload failure', async () => {
-    // This will be tested with a failing mock in integration tests
-    // For now, we verify the function exists and handles the contract
-    const testFile = path.join(__dirname, 'test-image.png');
-    fs.writeFileSync(testFile, 'fake image content');
+  it('should return null when file does not exist', async () => {
+    const nonExistentFile = path.join(__dirname, 'non-existent-file.png');
 
-    const result = await uploadImage(testFile, 'idealista/test-id/01.png');
-    // With current mock, it should succeed
-    expect(result).not.toBeNull();
+    const result = await uploadImage(nonExistentFile, 'idealista/test-id/01.png');
 
-    fs.unlinkSync(testFile);
+    expect(result).toBeNull();
   });
 });
 
@@ -164,12 +161,14 @@ describe('uploadImage retry mechanism', () => {
     const testFile = path.join(__dirname, 'test-retry.png');
     fs.writeFileSync(testFile, 'fake image content');
 
-    const result = await uploadImage(testFile, 'idealista/test-id/retry.png');
+    try {
+      const result = await uploadImage(testFile, 'idealista/test-id/retry.png');
 
-    expect(result).toBe('https://test.example.com/idealista/test-id/retry.png');
-    expect(mockState.callCount).toBe(3); // Should have retried 3 times
-
-    fs.unlinkSync(testFile);
+      expect(result).toBe('https://test.example.com/idealista/test-id/retry.png');
+      expect(mockState.callCount).toBe(3); // Should have retried 3 times
+    } finally {
+      fs.unlinkSync(testFile);
+    }
   });
 
   it('should return null after max retries exhausted', async () => {
@@ -180,11 +179,13 @@ describe('uploadImage retry mechanism', () => {
     const testFile = path.join(__dirname, 'test-fail.png');
     fs.writeFileSync(testFile, 'fake image content');
 
-    const result = await uploadImage(testFile, 'idealista/test-id/fail.png');
+    try {
+      const result = await uploadImage(testFile, 'idealista/test-id/fail.png');
 
-    expect(result).toBeNull();
-    expect(mockState.callCount).toBe(3); // Should have tried 3 times (MAX_RETRIES)
-
-    fs.unlinkSync(testFile);
+      expect(result).toBeNull();
+      expect(mockState.callCount).toBe(3); // Should have tried 3 times (MAX_RETRIES)
+    } finally {
+      fs.unlinkSync(testFile);
+    }
   });
 });
