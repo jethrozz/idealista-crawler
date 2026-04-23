@@ -1,19 +1,39 @@
 export interface QiniuConfig {
+  enabled: boolean;
   accessKey: string;
   secretKey: string;
   bucket: string;
   domain: string;
 }
 
-export function loadQiniuConfig(): QiniuConfig {
-  const accessKey = process.env.QINIU_ACCESS_KEY;
-  const secretKey = process.env.QINIU_SECRET_KEY;
-  const bucket = process.env.QINIU_BUCKET;
-  const domain = process.env.QINIU_DOMAIN;
+/**
+ * Check if Qiniu upload is enabled
+ */
+export function isQiniuEnabled(): boolean {
+  return process.env.QINIU_ENABLED === 'true';
+}
 
-  // Validate required fields
+export function loadQiniuConfig(): QiniuConfig {
+  const enabled = isQiniuEnabled();
+  const accessKey = process.env.QINIU_ACCESS_KEY || '';
+  const secretKey = process.env.QINIU_SECRET_KEY || '';
+  const bucket = process.env.QINIU_BUCKET || '';
+  const domain = process.env.QINIU_DOMAIN || '';
+
+  // If not enabled, return config with empty values (no validation needed)
+  if (!enabled) {
+    return {
+      enabled: false,
+      accessKey,
+      secretKey,
+      bucket,
+      domain,
+    };
+  }
+
+  // Validate required fields when enabled
   if (!accessKey) {
-    throw new Error('QINIU_ACCESS_KEY is required');
+    throw new Error('QINIU_ACCESS_KEY is required when QINIU_ENABLED=true');
   }
   if (!secretKey) {
     throw new Error('QINIU_SECRET_KEY is required');
@@ -36,6 +56,7 @@ export function loadQiniuConfig(): QiniuConfig {
   const normalizedDomain = domain.endsWith('/') ? domain.slice(0, -1) : domain;
 
   return {
+    enabled: true,
     accessKey,
     secretKey,
     bucket,
