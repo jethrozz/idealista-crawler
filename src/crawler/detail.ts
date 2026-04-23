@@ -3,9 +3,6 @@ import { Property, createProperty } from '../types/property';
 import {
   enterPropertyDetail,
   goBackToList,
-  enterImageGallery,
-  nextImage,
-  exitGallery,
   showPhone,
 } from './navigation';
 import { takeScreenshot } from './app';
@@ -15,15 +12,16 @@ import fs from 'fs';
 import path from 'path';
 
 const SCREENSHOT_DIR = './output/screenshots';
+const MAX_IMAGES = 5;
 
 /**
- * Capture all images from gallery
+ * Capture images from gallery (max 5 images)
  */
 export async function captureGalleryImages(
   agent: AndroidAgent,
   propertyId: string
 ): Promise<string[]> {
-  logger.info('Capturing gallery images', { propertyId });
+  logger.info('抓取房源图片', { propertyId });
 
   const folder = path.join(SCREENSHOT_DIR, propertyId);
   if (!fs.existsSync(folder)) {
@@ -31,40 +29,72 @@ export async function captureGalleryImages(
   }
 
   const screenshots: string[] = [];
-  let imageIndex = 0;
 
-  // Enter gallery
-  await enterImageGallery(agent);
+  // Scroll up from "查看完整描述" button to top
+  await agent.aiScroll('查看完整描述按钮', {
+    scrollType: 'singleAction',
+    direction: 'up',
+    distance: 1000,
+  });
+  await sleep(500);
 
-  // Capture first image
-  const firstPath = path.join(folder, `${String(imageIndex + 1).padStart(2, '0')}.png`);
-  await takeScreenshot(agent, firstPath);
-  screenshots.push(firstPath);
-  imageIndex++;
+  // Click on the main image to enter vertical list
+  await agent.aiTap('房源的主图片');
+  await sleep(5000);
 
-  // Navigate through all images
-  let hasNext = true;
-  while (hasNext) {
-    hasNext = await nextImage(agent);
-
-    if (hasNext) {
-      const imagePath = path.join(folder, `${String(imageIndex + 1).padStart(2, '0')}.png`);
-      await takeScreenshot(agent, imagePath);
-      screenshots.push(imagePath);
-      imageIndex++;
-
-      // Safety limit
-      if (imageIndex >= 30) {
-        logger.warn('Reached max image capture limit', { limit: 30 });
-        break;
-      }
-    }
+  // Check if images loaded, wait another 5 seconds if not
+  const imagesLoaded = await agent.aiQuery<boolean>('图片列表是否已经加载出来？返回 true 或 false');
+  if (!imagesLoaded) {
+    logger.info('图片未加载，等待5秒');
+    await sleep(5000);
   }
 
-  // Exit gallery
-  await exitGallery(agent);
+  // Click first image to enter display page
+  await agent.aiTap('第一张图片');
+  await sleep(1000);
 
-  logger.info('Gallery capture completed', { count: screenshots.length });
+  // Click image again to enter fullscreen
+  await agent.aiTap('当前显示的图片');
+  await sleep(500);
+
+  // Capture first image
+  const firstPath = path.join(folder, '01.png');
+  await takeScreenshot(agent, firstPath);
+  screenshots.push(firstPath);
+  logger.debug('截图完成', { index: 1, path: firstPath });
+
+  // Navigate through images (max 5)
+  let imageIndex = 1;
+  while (imageIndex < MAX_IMAGES) {
+    // Swipe left to see next image
+    await agent.aiAct('向左滑动查看下一张图片');
+    await sleep(500);
+
+    // Check if there's another image
+    const hasNext = await agent.aiQuery<boolean>('是否还有下一张图片可以查看？返回 true 或 false');
+
+    if (!hasNext) {
+      logger.info('没有更多图片', { collected: screenshots.length });
+      break;
+    }
+
+    const imagePath = path.join(folder, `${String(imageIndex + 1).padStart(2, '0')}.png`);
+    await takeScreenshot(agent, imagePath);
+    screenshots.push(imagePath);
+    logger.debug('截图完成', { index: imageIndex + 1, path: imagePath });
+
+    imageIndex++;
+  }
+
+  // Exit gallery (need to go back multiple times)
+  await agent.back(); // Exit fullscreen
+  await sleep(500);
+  await agent.back(); // Exit display page
+  await sleep(500);
+  await agent.back(); // Exit vertical list
+  await sleep(500);
+
+  logger.info('图片抓取完成', { count: screenshots.length, max: MAX_IMAGES });
 
   return screenshots;
 }
@@ -73,10 +103,14 @@ export async function captureGalleryImages(
  * Extract description by scrolling and entering full description page
  */
 export async function extractDescription(agent: AndroidAgent): Promise<string> {
-  logger.debug('Extracting full description');
+  logger.debug('提取描述信息');
 
   // Scroll down 500 pixels from save button position
-  await agent.aiAct('找到"保存"按钮的位置，然后从该位置向下滚动500像素');
+  await agent.aiScroll('保存按钮', {
+    scrollType: 'singleAction',
+    direction: 'down',
+    distance: 500,
+  });
   await sleep(500);
 
   // Click "查看完整描述" to enter description page
@@ -114,9 +148,6 @@ export async function extractPropertyData(
   const roomsText = await agent.aiQuery<string>('提取当前页面的房间数量，只返回数字');
   const location = await agent.aiQuery<string>('提取当前页面的位置或地址信息');
 
-  // Extract description with scroll and click
-  const description = await extractDescription(agent);
-
   // Parse numbers
   const price = parseInt(priceText.replace(/[^\d]/g, ''), 10) || 0;
   const area = parseInt(areaText.replace(/[^\d]/g, ''), 10) || 0;
@@ -125,6 +156,8 @@ export async function extractPropertyData(
   // Get phone number
   const phone = await showPhone(agent);
 
+  // Extract description with scroll and click
+  const description = await extractDescription(agent);
   // Generate unique ID
   const propertyId = require('uuid').v4();
 
