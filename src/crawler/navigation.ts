@@ -120,10 +120,20 @@ export async function exitGallery(agent: AndroidAgent): Promise<void> {
 export async function showPhone(agent: AndroidAgent): Promise<string> {
   logger.debug('Showing phone number');
 
-  await agent.aiAct('点击查看房东电话号码的按钮或链接');
-  await sleep(500);
+  // Click the yellow "致电" button to enter dial interface
+  await agent.aiTap('黄色按钮，带有"致电"字样');
+  await sleep(1000);
 
-  const phone = await agent.aiQuery<string>('提取房东的电话号码，只返回数字和可能的加号前缀');
+  // Extract phone number from dial interface (only digits)
+  const phone = await agent.aiQuery<string>('提取拨号界面上的电话号码，只返回纯数字');
+
+  // Go back 3 times to return to detail page
+  await agent.back();
+  await sleep(500);
+  await agent.back();
+  await sleep(500);
+  await agent.back();
+  await sleep(500);
 
   return phone;
 }
