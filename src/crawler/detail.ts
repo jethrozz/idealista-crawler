@@ -70,6 +70,30 @@ export async function captureGalleryImages(
 }
 
 /**
+ * Extract description by scrolling and entering full description page
+ */
+export async function extractDescription(agent: AndroidAgent): Promise<string> {
+  logger.debug('Extracting full description');
+
+  // Scroll down 500 pixels from save button position
+  await agent.aiAct('找到"保存"按钮的位置，然后从该位置向下滚动500像素');
+  await sleep(500);
+
+  // Click "查看完整描述" to enter description page
+  await agent.aiTap('查看完整描述');
+  await sleep(1000);
+
+  // Extract text content from description page
+  const description = await agent.aiQuery<string>('提取当前页面的所有文本内容，作为房源描述信息');
+
+  // Go back to detail page
+  await agent.back();
+  await sleep(500);
+
+  return description;
+}
+
+/**
  * Extract property data from detail page
  */
 export async function extractPropertyData(
@@ -83,13 +107,15 @@ export async function extractPropertyData(
   await sleep(2000);
 
   // Extract basic info (use previewTitle as fallback for title)
-  const extractedTitle = await agent.aiQuery<string>('提取房源的标题文字');
+  const extractedTitle = await agent.aiQuery<string>('提取当前页面的标题文字');
   const title = extractedTitle || previewTitle;
-  const priceText = await agent.aiQuery<string>('提取房源的价格，只返回数字');
-  const areaText = await agent.aiQuery<string>('提取房源的面积（平方米），只返回数字');
-  const roomsText = await agent.aiQuery<string>('提取房源的房间数量，只返回数字');
-  const location = await agent.aiQuery<string>('提取房源的位置或地址信息');
-  const description = await agent.aiQuery<string>('提取房源的描述文字');
+  const priceText = await agent.aiQuery<string>('提取当前页面的价格，只返回数字');
+  const areaText = await agent.aiQuery<string>('提取当前页面的面积（平方米），只返回数字');
+  const roomsText = await agent.aiQuery<string>('提取当前页面的房间数量，只返回数字');
+  const location = await agent.aiQuery<string>('提取当前页面的位置或地址信息');
+
+  // Extract description with scroll and click
+  const description = await extractDescription(agent);
 
   // Parse numbers
   const price = parseInt(priceText.replace(/[^\d]/g, ''), 10) || 0;
