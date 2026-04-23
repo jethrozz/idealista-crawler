@@ -74,16 +74,17 @@ export async function captureGalleryImages(
  */
 export async function extractPropertyData(
   agent: AndroidAgent,
-  index: number
+  previewTitle: string
 ): Promise<Property> {
-  logger.info('Extracting property data', { index });
+  logger.info('Extracting property data', { previewTitle });
 
-  // Enter detail page
-  await enterPropertyDetail(agent, index);
+  // Enter detail page by title
+  await enterPropertyDetail(agent, previewTitle);
   await sleep(2000);
 
-  // Extract basic info
-  const title = await agent.aiQuery<string>('提取房源的标题文字');
+  // Extract basic info (use previewTitle as fallback for title)
+  const extractedTitle = await agent.aiQuery<string>('提取房源的标题文字');
+  const title = extractedTitle || previewTitle;
   const priceText = await agent.aiQuery<string>('提取房源的价格，只返回数字');
   const areaText = await agent.aiQuery<string>('提取房源的面积（平方米），只返回数字');
   const roomsText = await agent.aiQuery<string>('提取房源的房间数量，只返回数字');

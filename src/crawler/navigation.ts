@@ -59,15 +59,15 @@ export async function scrollForMoreResults(agent: AndroidAgent): Promise<boolean
 }
 
 /**
- * Enter property detail page from list
+ * Enter property detail page by title
  */
 export async function enterPropertyDetail(
   agent: AndroidAgent,
-  index: number
+  title: string
 ): Promise<void> {
-  logger.info('Entering property detail', { index });
+  logger.info('Entering property detail', { title });
 
-  await agent.aiAct(`点击第 ${index + 1} 个房源卡片进入详情页`);
+  await agent.aiAct(`点击房源标题为 "${title}" 的房源卡片进入详情页`);
   await agent.aiWaitFor('房源详情页已经完全加载');
 }
 

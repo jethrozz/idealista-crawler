@@ -50,10 +50,9 @@ export async function runCrawl(appConfig: AppConfig): Promise<CrawlResult> {
     const listItems = await crawlList(session.agent, searchConfig, crawledTitles);
 
     // Process each property
-    for (let index = 0; index < listItems.length; index++) {
-      const item = listItems[index];
+    for (const item of listItems) {
       try {
-        const property = await extractPropertyData(session.agent, index);
+        const property = await extractPropertyData(session.agent, item.previewTitle);
 
         // Process screenshots (remove watermark)
         if (property.screenshots.length > 0) {
