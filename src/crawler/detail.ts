@@ -82,23 +82,21 @@ export async function captureGalleryImages(
   let imageIndex = 1;
   while (imageIndex < MAX_IMAGES) {
     // Swipe left to see next image
-    await agent.aiAct('向左滑动查看下一张图片');
-    await sleep(500);
+    try {
+      await agent.aiAct('向左滑动查看下一张图片');
+      await sleep(1000); // Wait for image to load after swipe
 
-    // Check if there's another image
-    const hasNext = await agent.aiQuery<boolean>('是否还有下一张图片可以查看？返回 true 或 false');
+      // Capture image directly (no need to check hasNext in fullscreen mode)
+      const imagePath = path.join(folder, `${String(imageIndex + 1).padStart(2, '0')}.png`);
+      await takeScreenshot(agent, imagePath);
+      screenshots.push(imagePath);
+      logger.debug('截图完成', { index: imageIndex + 1, path: imagePath });
 
-    if (!hasNext) {
-      logger.info('没有更多图片', { collected: screenshots.length });
+      imageIndex++;
+    } catch (error) {
+      logger.info('滑动失败，可能没有更多图片', { collected: screenshots.length, error: String(error) });
       break;
     }
-
-    const imagePath = path.join(folder, `${String(imageIndex + 1).padStart(2, '0')}.png`);
-    await takeScreenshot(agent, imagePath);
-    screenshots.push(imagePath);
-    logger.debug('截图完成', { index: imageIndex + 1, path: imagePath });
-
-    imageIndex++;
   }
 
   // Exit gallery (need to go back multiple times)
