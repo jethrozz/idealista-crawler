@@ -1,11 +1,16 @@
 import { AndroidAgent, AndroidDevice, getConnectedDevices } from '@midscene/android';
 import { AppConfig } from '../types/config';
 import { logger } from '../utils/logger';
-import { retry } from '../utils/retry';
+import { retry, RetryOptions } from '../utils/retry';
 import fs from 'fs';
 import path from 'path';
 
 const IDEALISTA_PACKAGE = 'com.idealista.android';
+
+const LAUNCH_RETRY_OPTIONS: RetryOptions = {
+  maxAttempts: 3,
+  delayMs: 5000,
+};
 
 export interface AppSession {
   device: AndroidDevice;
@@ -62,8 +67,7 @@ export async function launchApp(device: AndroidDevice): Promise<AndroidAgent> {
     async () => {
       await agent.launch(IDEALISTA_PACKAGE);
     },
-    3,
-    5000
+    LAUNCH_RETRY_OPTIONS
   );
 
   // Wait for app to fully load
