@@ -2,6 +2,7 @@ import { AndroidAgent } from '@midscene/android';
 import { SearchConfig } from '../types/config';
 import { logger } from '../utils/logger';
 import { sleep } from '../utils/retry';
+import { bool } from 'sharp';
 
 /**
  * Navigate to search and input city
@@ -10,35 +11,27 @@ export async function navigateToSearch(
   agent: AndroidAgent,
   config: SearchConfig
 ): Promise<void> {
-  logger.info('Navigating to search', { city: config.city });
-
-  // Use aiAct to perform search navigation
-  await agent.aiAct(`点击搜索图标或搜索按钮，然后在搜索框中输入城市名称 "${config.city}"，选择搜索结果中的 ${config.city} 选项`);
-
-  // Apply filters if specified
-  if (config.filters.priceMin || config.filters.priceMax) {
-    const filterActions: string[] = [];
-
-    if (config.filters.priceMin) {
-      filterActions.push(`设置最低价格为 ${config.filters.priceMin}`);
-    }
-    if (config.filters.priceMax) {
-      filterActions.push(`设置最高价格为 ${config.filters.priceMax}`);
-    }
-    if (config.filters.areaMin) {
-      filterActions.push(`设置最小面积为 ${config.filters.areaMin}`);
-    }
-    if (config.filters.roomsMin) {
-      filterActions.push(`设置最少房间数为 ${config.filters.roomsMin}`);
-    }
-
-    await agent.aiAct(`点击筛选按钮打开筛选面板，${filterActions.join('，')}，然后点击应用筛选按钮`);
+  logger.info('进入房源搜索页面', { city: config.city });
+  const isSelected = await agent.aiBoolean('是否已经选择了城市 "${config.city}"？返回 true 或 false');
+  if (!isSelected) {
+    await agent.aiTap(`地址输入框`);
+    await sleep(500);
+    await agent.aiTap(`城市输入框`);
+    await sleep(500);
+    await agent.aiInput('输入框', { value: config.city });
+    await sleep(500);
+    await agent.aiTap(`第一个搜索结果`);
+    await sleep(500);
+    await agent.aiTap(`黄色按钮 带有"广告"字样`);
+    await sleep(1000);
+  }else {
+    await agent.aiTap(`查找按钮`);
+    await sleep(1000);
   }
-
   // Wait for results
   await agent.aiWaitFor('房源列表已经加载并显示在屏幕上');
 
-  logger.info('Search navigation completed');
+  logger.info('房源列表搜索完成');
 }
 
 /**
@@ -84,7 +77,7 @@ export async function goBackToList(agent: AndroidAgent): Promise<void> {
  * Enter image gallery from detail page
  */
 export async function enterImageGallery(agent: AndroidAgent): Promise<void> {
-  logger.debug('Entering image gallery');
+  logger.debug('进入房源图片画廊');
   await agent.aiTap('房源的主图片');
   await sleep(1000);
 }

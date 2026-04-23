@@ -31,10 +31,8 @@ export async function captureGalleryImages(
   const screenshots: string[] = [];
 
   // Scroll up from "查看完整描述" button to top
-  await agent.aiScroll('查看完整描述按钮', {
-    scrollType: 'singleAction',
-    direction: 'up',
-    distance: 1000,
+  await agent.aiScroll('查看完整描述', {
+    scrollType: 'scrollToTop'
   });
   await sleep(500);
 
