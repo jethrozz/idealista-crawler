@@ -15,6 +15,23 @@ const SCREENSHOT_DIR = './output/screenshots';
 const MAX_IMAGES = 5;
 
 /**
+ * Safely parse number from AI query result
+ * Handles cases where result might be null, undefined, number, or object
+ */
+function safeParseNumber(value: unknown): number {
+  if (value === null || value === undefined) {
+    return 0;
+  }
+
+  // Convert to string if it's a number
+  const strValue = typeof value === 'number' ? String(value) : String(value);
+
+  // Extract digits and parse
+  const digits = strValue.replace(/[^\d]/g, '');
+  return parseInt(digits, 10) || 0;
+}
+
+/**
  * Capture images from gallery (max 5 images)
  */
 export async function captureGalleryImages(
@@ -146,10 +163,10 @@ export async function extractPropertyData(
   const roomsText = await agent.aiQuery<string>('提取当前页面的房间数量，只返回数字');
   const location = await agent.aiQuery<string>('提取当前页面的位置或地址信息');
 
-  // Parse numbers
-  const price = parseInt(priceText.replace(/[^\d]/g, ''), 10) || 0;
-  const area = parseInt(areaText.replace(/[^\d]/g, ''), 10) || 0;
-  const rooms = parseInt(roomsText.replace(/[^\d]/g, ''), 10) || 0;
+  // Parse numbers (use safeParseNumber to handle non-string results)
+  const price = safeParseNumber(priceText);
+  const area = safeParseNumber(areaText);
+  const rooms = safeParseNumber(roomsText);
 
   // Get phone number
   const phone = await showPhone(agent);
