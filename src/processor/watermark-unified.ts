@@ -51,13 +51,19 @@ export async function processWatermark(
     } else if (config.detectionStrategy === 'seedream') {
       logger.info('使用豆包去水印', { outputPath });
 
-      // Step 1: 先裁剪图片并覆盖原图
+      // Step 1: 先裁剪图片到临时文件（sharp 不支持同文件输入输出）
+      const croppedPath = imagePath.replace('.png', '-cropped.png');
+
       try {
-        await cropToContentArea(imagePath, imagePath);
-        logger.info('裁剪完成，已覆盖原图', { path: imagePath });
+        await cropToContentArea(imagePath, croppedPath);
+        logger.info('裁剪完成', { croppedPath });
+
+        // 用裁剪后的文件覆盖原图
+        fs.copyFileSync(croppedPath, imagePath);
+        fs.unlinkSync(croppedPath);
+        logger.info('已覆盖原图', { path: imagePath });
       } catch (cropError) {
-        logger.error('裁剪失败', { error: String(cropError) });
-        // 裁剪失败，继续用原图去水印
+        logger.error('裁剪失败，使用原图', { error: String(cropError) });
       }
 
       // Step 2: 用 Seedream 对图片进行去水印（基于裁剪后的图片）
