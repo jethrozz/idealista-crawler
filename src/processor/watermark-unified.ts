@@ -37,32 +37,47 @@ export async function processWatermark(
     let detectionSource = '';
 
     if (config.detectionStrategy === 'fixed') {
-      // Use fixed regions from config
+      logger.info('使用固定去水印', { outputPath });
       regions = config.fixedRegions || [];
       detectionSource = 'fixed';
       logger.info('Using fixed watermark regions', { regions });
     } else if (config.detectionStrategy === 'meitu') {
+      logger.info('使用美图去水印', { outputPath });
       // Meitu AI handles removal using pre-configured watermark URLs as masks
       const watermarkUrls = config.meitu.watermarkUrls.split(',').map(url => url.trim());
       await removeWatermarkWithMeitu(imagePath, outputPath, watermarkUrls, config.meitu);
       logger.info('Meitu watermark removal complete', { outputPath });
       return;
     } else if (config.detectionStrategy === 'seedream') {
+      logger.info('使用豆包去水印', { outputPath });
       // 1. 先裁剪图片（去除上下黑边和文字描述区域）
       const croppedPath = outputPath.replace('.png', '-cropped.png');
+
+      // 先执行裁剪
       try {
         await cropToContentArea(imagePath, croppedPath);
+      } catch (cropError) {
+        logger.error('裁剪失败，使用原图', { error: String(cropError) });
+        fs.copyFileSync(imagePath, outputPath);
+        return;
+      }
 
+      // 裁剪成功后，尝试 Seedream API
+      try {
         // 2. 用 Seedream 对裁剪后的图片进行去水印
         await removeWatermarkWithSeedream(croppedPath, outputPath, config.seedream);
-
         logger.info('Seedream watermark removal complete', { outputPath });
+      } catch (seedreamError) {
+        logger.warn('Seedream API 失败，保存裁剪后的图片', { error: String(seedreamError) });
+        // API 失败时，保存裁剪后的图片（至少裁剪了）
+        fs.copyFileSync(croppedPath, outputPath);
       } finally {
-        // 3. 清理临时裁剪文件（无论成功还是失败）
+        // 3. 清理临时裁剪文件
         fs.unlinkSync(croppedPath);
       }
       return;
     } else if (config.detectionStrategy === 'opencv') {
+      logger.info('使用OpenCV去水印', { outputPath });
       regions = await detectIdealistaWatermarks(croppedPath);
       detectionSource = 'opencv';
     } else {
