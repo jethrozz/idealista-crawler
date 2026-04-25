@@ -1,6 +1,5 @@
 import fs from 'fs';
 import path from 'path';
-import sharp from 'sharp';
 import { logger } from '../utils/logger';
 import { SeedreamConfig } from './watermark-config';
 
@@ -39,20 +38,19 @@ async function downloadImage(url: string, outputPath: string): Promise<void> {
  */
 async function callSeedreamAPI(
   imageBase64Url: string,
-  width: number,
-  height: number,
+  size: number,
   config: SeedreamConfig
 ): Promise<string> {
   const body = JSON.stringify({
     model: config.endpointId,
     prompt: config.prompt,
     image: imageBase64Url,
-    size: `${width}x${height}`,
+    size: `${size}x${size}`,
   });
 
   logger.info('Calling Seedream API', {
     endpointId: config.endpointId,
-    size: `${width}x${height}`,
+    size: `${size}x${size}`,
     promptLength: config.prompt.length,
   });
 
@@ -104,19 +102,16 @@ export async function removeWatermarkWithSeedream(
     // 1. Read image and convert to base64
     const imageBase64Url = imageToBase64DataUrl(imagePath);
 
-    // 2. Get image dimensions
-    const metadata = await sharp(imagePath).metadata();
-    const width = metadata.width || 2048;
-    const height = metadata.height || 2048;
+    // 2. Fixed size: 2048 (2K)
+    const size = 2048;
 
     logger.info('Starting Seedream watermark removal', {
       imagePath,
-      width,
-      height,
+      size,
     });
 
-    // 3. Call Seedream API
-    const resultUrl = await callSeedreamAPI(imageBase64Url, width, height, config);
+    // 3. Call Seedream API with fixed 2K size
+    const resultUrl = await callSeedreamAPI(imageBase64Url, size, config);
 
     // 4. Download result image
     await downloadImage(resultUrl, outputPath);

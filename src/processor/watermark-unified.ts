@@ -50,30 +50,24 @@ export async function processWatermark(
       return;
     } else if (config.detectionStrategy === 'seedream') {
       logger.info('使用豆包去水印', { outputPath });
-      // 1. 先裁剪图片（去除上下黑边和文字描述区域）
-      const croppedPath = outputPath.replace('.png', '-cropped.png');
 
-      // 先执行裁剪
+      // Step 1: 先裁剪图片并覆盖原图
       try {
-        await cropToContentArea(imagePath, croppedPath);
+        await cropToContentArea(imagePath, imagePath);
+        logger.info('裁剪完成，已覆盖原图', { path: imagePath });
       } catch (cropError) {
-        logger.error('裁剪失败，使用原图', { error: String(cropError) });
-        fs.copyFileSync(imagePath, outputPath);
-        return;
+        logger.error('裁剪失败', { error: String(cropError) });
+        // 裁剪失败，继续用原图去水印
       }
 
-      // 裁剪成功后，尝试 Seedream API
+      // Step 2: 用 Seedream 对图片进行去水印（基于裁剪后的图片）
       try {
-        // 2. 用 Seedream 对裁剪后的图片进行去水印
-        await removeWatermarkWithSeedream(croppedPath, outputPath, config.seedream);
+        await removeWatermarkWithSeedream(imagePath, outputPath, config.seedream);
         logger.info('Seedream watermark removal complete', { outputPath });
       } catch (seedreamError) {
         logger.warn('Seedream API 失败，保存裁剪后的图片', { error: String(seedreamError) });
-        // API 失败时，保存裁剪后的图片（至少裁剪了）
-        fs.copyFileSync(croppedPath, outputPath);
-      } finally {
-        // 3. 清理临时裁剪文件
-        fs.unlinkSync(croppedPath);
+        // API 失败时，保存裁剪后的图片
+        fs.copyFileSync(imagePath, outputPath);
       }
       return;
     } else if (config.detectionStrategy === 'opencv') {
