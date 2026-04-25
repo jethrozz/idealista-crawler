@@ -48,8 +48,6 @@ async function callSeedreamAPI(
     prompt: config.prompt,
     image: imageBase64Url,
     size: `${width}x${height}`,
-    output_format: 'png',
-    watermark: false,
   });
 
   logger.info('Calling Seedream API', {
