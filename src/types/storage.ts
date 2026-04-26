@@ -63,3 +63,64 @@ export function loadQiniuConfig(): QiniuConfig {
     domain: normalizedDomain,
   };
 }
+
+export interface MySQLConfig {
+  enabled: boolean;
+  host: string;
+  port: number;
+  user: string;
+  password: string;
+  database: string;
+  table: string;
+}
+
+/**
+ * Check if MySQL storage is enabled
+ */
+export function isMySQLEnabled(): boolean {
+  return process.env.MYSQL_ENABLED === 'true';
+}
+
+export function loadMySQLConfig(): MySQLConfig {
+  const enabled = isMySQLEnabled();
+  const host = process.env.MYSQL_HOST || '';
+  const port = parseInt(process.env.MYSQL_PORT || '3306', 10);
+  const user = process.env.MYSQL_USER || '';
+  const password = process.env.MYSQL_PASSWORD || '';
+  const database = process.env.MYSQL_DATABASE || '';
+  const table = process.env.MYSQL_TABLE || 'properties';
+
+  // If not enabled, return config with empty values (no validation needed)
+  if (!enabled) {
+    return {
+      enabled: false,
+      host,
+      port,
+      user,
+      password,
+      database,
+      table,
+    };
+  }
+
+  // Validate required fields when enabled
+  if (!host) {
+    throw new Error('MYSQL_HOST is required when MYSQL_ENABLED=true');
+  }
+  if (!user) {
+    throw new Error('MYSQL_USER is required when MYSQL_ENABLED=true');
+  }
+  if (!database) {
+    throw new Error('MYSQL_DATABASE is required when MYSQL_ENABLED=true');
+  }
+
+  return {
+    enabled: true,
+    host,
+    port,
+    user,
+    password,
+    database,
+    table,
+  };
+}
