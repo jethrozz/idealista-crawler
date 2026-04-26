@@ -6,7 +6,7 @@ import { extractPropertyData } from './detail';
 import { processFolderWithConfig } from '../processor/watermark-unified';
 import { getWatermarkConfig } from '../processor/watermark-config';
 import { exportToCsv, readCrawledTitles } from '../exporter/csv';
-import { uploadFolder } from '../storage';
+import { uploadFolder, saveProperties } from '../storage';
 import { isQiniuEnabled } from '../types/storage';
 import { logger } from '../utils/logger';
 import path from 'path';
@@ -99,6 +99,16 @@ export async function runCrawl(appConfig: AppConfig): Promise<CrawlResult> {
 
     // Export to CSV (append to existing file if it exists)
     await exportToCsv(properties, csvPath);
+
+    // Save to MySQL when Qiniu is enabled
+    if (isQiniuEnabled()) {
+      try {
+        await saveProperties(properties);
+      } catch (error) {
+        // MySQL failure doesn't affect CSV export
+        logger.error('MySQL保存失败，CSV已保存', { error: String(error) });
+      }
+    }
 
   } catch (error) {
     logger.error('爬取失败', { error: String(error) });
