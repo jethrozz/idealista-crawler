@@ -1,5 +1,5 @@
 {
-  "city": "Madrid",
+  "city": "Milano",
   "filters": {
     "priceMin": 500,
     "priceMax": 2000,
@@ -7,5 +7,5 @@
     "roomsMin": 2
   },
   "propertyType": "rent",
-  "maxResults": 50
+  "maxResults": 1
 }

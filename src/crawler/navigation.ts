@@ -14,6 +14,7 @@ export async function navigateToSearch(
   logger.info('进入房源搜索页面', { city: config.city });
   const isSelected = await agent.aiBoolean('是否已经选择了城市 "${config.city}"？返回 true 或 false');
   if (!isSelected) {
+    logger.info('开始选择城市', { city: config.city });
     await agent.aiTap(`地址输入框`);
     await sleep(500);
     await agent.aiTap(`城市输入框`);
@@ -25,11 +26,12 @@ export async function navigateToSearch(
     await agent.aiTap(`黄色按钮 带有"广告"字样`);
     await sleep(1000);
   }else {
+    logger.info('点击查找按钮');
     await agent.aiTap(`查找按钮`);
     await sleep(1000);
   }
   // Wait for results
-  await agent.aiWaitFor('房源列表已经加载并显示在屏幕上');
+  await sleep(20*1000);
 
   logger.info('房源列表搜索完成');
 }
@@ -58,10 +60,9 @@ export async function enterPropertyDetail(
   agent: AndroidAgent,
   title: string
 ): Promise<void> {
-  logger.info('Entering property detail', { title });
-
-  await agent.aiAct(`点击房源标题为 "${title}" 的房源卡片进入详情页`);
-  await agent.aiWaitFor('房源详情页已经完全加载');
+  logger.info('进入房源详情页', { title });
+  await agent.aiTap(`"${title}"`);
+  await sleep(1000);
 }
 
 /**

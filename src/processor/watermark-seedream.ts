@@ -45,7 +45,8 @@ async function callSeedreamAPI(
     model: config.endpointId,
     prompt: config.prompt,
     image: imageBase64Url,
-    size: `${size}x${size}`,
+    size: '2K',
+    watermark: false,
   });
 
   logger.info('Calling Seedream API', {

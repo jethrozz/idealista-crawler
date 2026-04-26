@@ -22,7 +22,8 @@
       "WebFetch(domain:midscenejs.com)",
       "Bash(find /Users/jethrozz/Documents/UGit/idealista-crawler/node_modules/@midscene -name *.d.ts -exec grep -l aiQuery {})",
       "Bash(2)",
-      "Bash(find node_modules/@midscene -name *.d.ts)"
+      "Bash(find node_modules/@midscene -name *.d.ts)",
+      "Bash(ls:*)"
     ]
   }
 }

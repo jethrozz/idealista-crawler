@@ -1,0 +1,34 @@
+directories:
+  output: release
+  buildResources: build
+appId: com.idealista-crawler
+productName: Idealista Crawler
+files:
+  - filter:
+      - dist/**/*
+      - ui/dist/**/*
+      - src/**/*
+      - config/**/*
+      - electron/**/*
+      - node_modules/**/*
+      - package.json
+extraResources:
+  - from: electron/resources/adb
+    to: adb
+mac:
+  category: public.app-category.utilities
+  target:
+    - target: dmg
+      arch:
+        - x64
+        - arm64
+win:
+  target:
+    - target: nsis
+      arch:
+        - x64
+nsis:
+  oneClick: false
+  allowToChangeInstallationDirectory: true
+  createDesktopShortcut: true
+electronVersion: 41.2.1

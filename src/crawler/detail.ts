@@ -122,19 +122,12 @@ export async function extractDescription(agent: AndroidAgent): Promise<string> {
   await agent.aiScroll('保存按钮', {
     scrollType: 'singleAction',
     direction: 'down',
-    distance: 500,
+    distance: 400,
   });
   await sleep(500);
 
-  // Click "查看完整描述" to enter description page
-  await agent.aiTap('查看完整描述');
-  await sleep(1000);
-
   // Extract text content from description page
-  const description = await agent.aiQuery<string>('提取当前页面的所有文本内容，作为房源描述信息');
-
-  // Go back to detail page
-  await agent.back();
+  const description = await agent.aiString('广告发布者描述下方的描述文本');
   await sleep(500);
 
   return description;

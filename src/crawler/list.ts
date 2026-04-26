@@ -2,6 +2,7 @@ import { AndroidAgent } from '@midscene/android';
 import { SearchConfig } from '../types/config';
 import { navigateToSearch, scrollForMoreResults } from './navigation';
 import { logger } from '../utils/logger';
+import { sleep } from './agent-wrapper';
 
 export interface PropertyListItem {
   previewTitle: string;
@@ -13,14 +14,19 @@ export interface PropertyListItem {
 export async function getPropertyListItems(
   agent: AndroidAgent
 ): Promise<PropertyListItem[]> {
-  logger.debug('获取房源列表项');
-
+  logger.info('获取房源列表项');
+  let isLoaded = await agent.aiBoolean('当前界面是否是租房房源列表是否加载完成？返回 true 或 false');
+  while (!isLoaded) {
+    await sleep(5*1000);
+    isLoaded = await agent.aiBoolean('当前界面是否是租房房源列表是否加载完成？返回 true 或 false');
+  }
+  logger.info('房源列表加载完成');
   try {
     // Use aiQuery with simple return type - explicitly mention idealista rentals
     const result = await agent.aiQuery<{ title: string }[]>(
       '在当前界面找到所有可见租房房源卡片，租房的房源标题会带有(公寓、顶层公寓、复式公寓、单人公寓、阁楼字样)，返回每个房源的标题'
     );
-    console.log("result", result);
+    console.log("获取房源列表结果:", result);
     const items = result.map((item) => ({
       previewTitle: typeof item === 'string' ? item : (item.title || `房源`),
     }));
