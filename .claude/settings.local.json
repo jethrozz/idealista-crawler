@@ -23,7 +23,9 @@
       "Bash(find /Users/jethrozz/Documents/UGit/idealista-crawler/node_modules/@midscene -name *.d.ts -exec grep -l aiQuery {})",
       "Bash(2)",
       "Bash(find node_modules/@midscene -name *.d.ts)",
-      "Bash(ls:*)"
+      "Bash(ls:*)",
+      "Bash(npm list:*)",
+      "Bash(tee /tmp/test-output.txt)"
     ]
   }
 }

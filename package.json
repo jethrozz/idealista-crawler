@@ -14,7 +14,9 @@
     "test:watermark": "ts-node src/test-watermark.ts",
     "test:glm": "ts-node src/test-watermark-glm.ts",
     "test:meitu": "ts-node src/test-watermark-meitu.ts",
-    "test:seedream": "ts-node src/test-watermark-seedream.ts"
+    "test:seedream": "ts-node src/test-watermark-seedream.ts",
+    "test:qiniu": "ts-node src/test-qiniu.ts",
+    "test:mysql": "ts-node src/test-mysql.ts"
   },
   "dependencies": {
     "@midscene/android": "^1.7.1",
