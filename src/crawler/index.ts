@@ -10,7 +10,6 @@ import { uploadFolder, saveProperties } from '../storage';
 import { isQiniuEnabled } from '../types/storage';
 import { logger } from '../utils/logger';
 import path from 'path';
-import fs from 'fs';
 
 export interface CrawlResult {
   properties: Property[];
@@ -38,6 +37,7 @@ export async function runCrawl(appConfig: AppConfig): Promise<CrawlResult> {
   const crawledTitles = readCrawledTitles(csvPath);
 
   const properties: Property[] = [];
+  const mysqlProperties: Property[] = [];
   const failures: string[] = [];
 
   let session: AppSession | null = null;
@@ -60,26 +60,29 @@ export async function runCrawl(appConfig: AppConfig): Promise<CrawlResult> {
           const watermarkConfig = getWatermarkConfig();
           await processFolderWithConfig(folder, watermarkConfig);
 
+          // Keep local screenshot paths for CSV by default.
+          let mysqlScreenshots: string[] = [];
+
           // Upload to Qiniu cloud storage (only if enabled)
           if (isQiniuEnabled()) {
             const uploadedUrls = await uploadFolder(folder);
+            const cloudUrls = uploadedUrls.filter(url => url.startsWith('http'));
 
-            // Update screenshots with cloud URLs (fallback to local on failure)
-            property.screenshots = uploadedUrls;
-
-            // Check if all uploads succeeded
-            const allUploaded = uploadedUrls.every(url => url.startsWith('http'));
-
-            if (allUploaded) {
-              // Delete local folder on success
-              fs.rmSync(folder, { recursive: true, force: true });
-              logger.info('图片上传完成，已清理本地文件', { folder });
+            if (cloudUrls.length > 0) {
+              mysqlScreenshots = cloudUrls;
             } else {
-              logger.warn('部分图片上传失败，保留本地文件', { folder });
+              logger.warn('图片上传失败，MySQL截图字段将为空（仅保存七牛云地址）', { folder });
             }
           } else {
-            logger.info('七牛云上传已禁用，保留本地文件', { folder });
+            mysqlScreenshots = [...property.screenshots];
           }
+
+          mysqlProperties.push({
+            ...property,
+            screenshots: mysqlScreenshots,
+          });
+        } else {
+          mysqlProperties.push(property);
         }
 
         properties.push(property);
@@ -103,7 +106,7 @@ export async function runCrawl(appConfig: AppConfig): Promise<CrawlResult> {
     // Save to MySQL when Qiniu is enabled
     if (isQiniuEnabled()) {
       try {
-        await saveProperties(properties);
+        await saveProperties(mysqlProperties);
       } catch (error) {
         // MySQL failure doesn't affect CSV export
         logger.error('MySQL保存失败，CSV已保存', { error: String(error) });

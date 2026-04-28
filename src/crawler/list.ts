@@ -3,6 +3,7 @@ import { SearchConfig } from '../types/config';
 import { navigateToSearch, scrollForMoreResults } from './navigation';
 import { logger } from '../utils/logger';
 import { sleep } from './agent-wrapper';
+import { normalizeTitle } from '../utils/title-normalizer';
 
 export interface PropertyListItem {
   previewTitle: string;
@@ -73,7 +74,7 @@ export async function crawlList(
     // Add new items (avoid duplicates by title, skip already crawled)
     let skippedCount = 0;
     for (const item of currentItems) {
-      const titleKey = item.previewTitle.toLowerCase().trim();
+      const titleKey = normalizeTitle(item.previewTitle);
       if (!seenTitles.has(titleKey)) {
         seenTitles.add(titleKey);
         allItems.push({
@@ -85,6 +86,10 @@ export async function crawlList(
         }
       } else {
         skippedCount++;
+        logger.debug('跳过重复房源标题', {
+          originalTitle: item.previewTitle,
+          normalizedTitle: titleKey,
+        });
       }
     }
 

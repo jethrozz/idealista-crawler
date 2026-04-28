@@ -4,15 +4,34 @@ import path from 'path';
 import fs from 'fs';
 import { Property } from '../types/property';
 import { logger } from '../utils/logger';
+import { normalizeTitle } from '../utils/title-normalizer';
 
 /**
  * Convert relative path to absolute path
  */
 function toAbsolutePath(relativePath: string): string {
+  if (/^https?:\/\//i.test(relativePath)) {
+    return relativePath;
+  }
+
   if (path.isAbsolute(relativePath)) {
     return relativePath;
   }
   return path.resolve(process.cwd(), relativePath);
+}
+
+function extractSecondCsvColumn(line: string): string | null {
+  const match = line.match(/^[^,]*,(?:"((?:[^"]|"")*)"|([^,]*))/);
+  if (!match) {
+    return null;
+  }
+
+  const quotedValue = match[1];
+  if (quotedValue !== undefined) {
+    return quotedValue.replace(/""/g, '"');
+  }
+
+  return match[2] ?? null;
 }
 
 export async function exportToCsv(
@@ -20,6 +39,7 @@ export async function exportToCsv(
   outputPath: string
 ): Promise<void> {
   const dir = path.dirname(outputPath);
+  const fileExists = fs.existsSync(outputPath);
 
   // Ensure directory exists
   if (!fs.existsSync(dir)) {
@@ -28,6 +48,7 @@ export async function exportToCsv(
 
   const csvWriter = createObjectCsvWriter({
     path: outputPath,
+    append: fileExists,
     header: [
       { id: 'id', title: 'ID' },
       { id: 'title', title: '标题' },
@@ -74,12 +95,9 @@ export function readCrawledTitles(csvPath: string): Set<string> {
   const titles = new Set<string>();
   for (const line of lines) {
     if (line.trim()) {
-      // CSV format: ID,标题,价格,面积,...
-      // 标题是第二列，需要正确解析CSV（考虑逗号在值中的情况）
-      const parts = line.split(',');
-      if (parts.length >= 2) {
-        const title = parts[1].trim();
-        titles.add(title.toLowerCase());
+      const title = extractSecondCsvColumn(line);
+      if (title) {
+        titles.add(normalizeTitle(title));
       }
     }
   }

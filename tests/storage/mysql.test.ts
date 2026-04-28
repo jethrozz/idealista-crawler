@@ -6,8 +6,10 @@ import { Property, createProperty } from '../../src/types/property';
 const mockState = {
   shouldFail: false,
   shouldFailConnection: false,
+  failWithConnectionLostTimes: 0,
   executedQueries: [] as string[],
   insertedRecords: [] as object[],
+  createPoolCalls: 0,
 };
 
 // Mock mysql2/promise module
@@ -16,6 +18,7 @@ vi.mock('mysql2/promise', () => {
   return {
     default: {
       createPool: () => {
+        mockState.createPoolCalls += 1;
         // Connection failure should throw at pool creation time
         if (mockState.shouldFailConnection) {
           throw new Error('Connection failed');
@@ -27,6 +30,10 @@ vi.mock('mysql2/promise', () => {
 
             if (mockState.shouldFail) {
               throw new Error('Insert failed');
+            }
+            if (mockState.failWithConnectionLostTimes > 0) {
+              mockState.failWithConnectionLostTimes -= 1;
+              throw new Error('Connection lost: The server closed the connection.');
             }
             return [{ affectedRows: values.length }];
           },
@@ -48,8 +55,10 @@ describe('saveProperties', () => {
     process.env.MYSQL_TABLE = 'properties';
     mockState.shouldFail = false;
     mockState.shouldFailConnection = false;
+    mockState.failWithConnectionLostTimes = 0;
     mockState.executedQueries = [];
     mockState.insertedRecords = [];
+    mockState.createPoolCalls = 0;
   });
 
   afterEach(async () => {
@@ -62,6 +71,7 @@ describe('saveProperties', () => {
     delete process.env.MYSQL_TABLE;
     mockState.executedQueries = [];
     mockState.insertedRecords = [];
+    mockState.createPoolCalls = 0;
     // Reset the pool so each test gets a fresh connection
     await closePool();
   });
@@ -170,7 +180,7 @@ describe('saveProperties', () => {
     expect(mockState.executedQueries.length).toBe(0);
   });
 
-  it('should throw error when connection fails', async () => {
+  it('should continue and skip record when non-retryable connection error occurs', async () => {
     mockState.shouldFailConnection = true;
 
     const properties: Property[] = [
@@ -188,6 +198,32 @@ describe('saveProperties', () => {
       }),
     ];
 
-    await expect(saveProperties(properties)).rejects.toThrow('Connection failed');
+    const savedIds = await saveProperties(properties);
+    expect(savedIds).toEqual([]);
+  });
+
+  it('should reconnect and retry when connection is lost during insert', async () => {
+    mockState.failWithConnectionLostTimes = 1;
+
+    const properties: Property[] = [
+      createProperty({
+        id: 'retry-id',
+        title: 'Retry Test',
+        price: 500,
+        area: 30,
+        rooms: 1,
+        location: 'Test',
+        description: 'Desc',
+        phone: '111',
+        screenshots: [],
+        crawledAt: new Date(),
+      }),
+    ];
+
+    const savedIds = await saveProperties(properties);
+
+    expect(savedIds).toEqual(['retry-id']);
+    expect(mockState.executedQueries.length).toBe(2);
+    expect(mockState.createPoolCalls).toBeGreaterThanOrEqual(2);
   });
 });

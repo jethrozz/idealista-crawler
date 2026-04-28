@@ -41,16 +41,14 @@ export async function navigateToSearch(
  */
 export async function scrollForMoreResults(agent: AndroidAgent): Promise<boolean> {
   logger.debug('Scrolling for more results');
-
-  await agent.aiAct('向下滚动查看更多房源列表');
-
+  await agent.aiScroll('联系', {
+    scrollType: 'singleAction',
+    direction: 'down',
+    distance: 800,
+  });
   // Wait a moment for content to load
   await sleep(1500);
-
-  // Check if there are new items
-  const hasMore = await agent.aiQuery<boolean>('是否还有新的房源列表项加载出来？返回 true 或 false');
-
-  return hasMore;
+  return true;
 }
 
 /**
